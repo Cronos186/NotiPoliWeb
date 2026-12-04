@@ -67,6 +67,7 @@ export default function NoticiaCard({ noticia }: { noticia: Noticia }) {
       <CardActions sx={{ px: 2, pb: 2, pt: 0, gap: 1 }}>
         <Button
           component={RouterLink}
+          role="link"
           to={`/noticias/${noticia.id}`}
           variant="contained"
           fullWidth

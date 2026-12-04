@@ -86,7 +86,7 @@ describe('Paginación', () => {
     expect(screen.getByText(/Página 1 de 2/i)).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Ver más' })).toHaveLength(6);
 
-    await usuario.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+    await usuario.click(screen.getByRole('menuitem', { name: 'Ir a la página 2' }));
 
     expect(screen.getByText(/Página 2 de 2/i)).toBeInTheDocument();
     // 10 noticias sembradas: quedan 4 en la segunda página.
@@ -98,10 +98,10 @@ describe('Paginación', () => {
     irA('/noticias');
     render(<App />);
 
-    await usuario.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+    await usuario.click(screen.getByRole('menuitem', { name: 'Ir a la página 2' }));
     expect(screen.getByText(/Página 2 de 2/i)).toBeInTheDocument();
 
-    await usuario.click(screen.getByRole('button', { name: 'Educativas' }));
+    await usuario.click(screen.getByRole('menuitem', { name: 'Educativas' }));
 
     // Educación tiene 3 noticias (ids 1, 5 y 101): una sola página, sin paginador.
     expect(screen.queryByText(/Página 2 de/i)).not.toBeInTheDocument();
@@ -115,9 +115,9 @@ describe('Paginación', () => {
     render(<App />);
 
     // Flujo C: las noticias ajenas (7) se bloquean; se ven 5 por página.
-    expect(screen.getAllByRole('button', { name: /Bloqueado/i })).toHaveLength(5);
+    expect(screen.getAllByRole('menuitem', { name: /Bloqueado/i })).toHaveLength(5);
 
-    await usuario.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+    await usuario.click(screen.getByRole('menuitem', { name: 'Ir a la página 2' }));
 
     expect(screen.getAllByRole('button', { name: /Bloqueado/i })).toHaveLength(2);
   });
@@ -154,7 +154,7 @@ describe('Autenticación', () => {
 
     await usuario.type(screen.getByLabelText(/Correo electrónico/i), 'juan@mail.com');
     await usuario.type(screen.getByLabelText(/^Contraseña/i), '123456');
-    await usuario.click(screen.getByRole('button', { name: /^Iniciar sesión$/i }));
+    await usuario.click(screen.getByRole('menuitem', { name: /^Iniciar sesión$/i }));
 
     expect(
       await screen.findByRole('heading', { level: 1, name: /Mis Favoritos/i }, { timeout: 3000 }),

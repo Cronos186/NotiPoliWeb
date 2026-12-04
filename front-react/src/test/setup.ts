@@ -1,13 +1,20 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach } from 'vitest';
+import { afterEach, beforeAll, afterAll } from 'vitest';
 import { cleanup } from '@testing-library/react';
+import { setupServer } from 'msw/node';
+import { handlers } from '@/mocks/handlers';
 
 /* ============================================================
    Configuración compartida de las pruebas
    ============================================================ */
 
-// Desmonta el árbol de React después de cada prueba.
+// Configurar servidor MSW para interceptar peticiones HTTP
+const server = setupServer(...handlers);
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterAll(() => server.close());
 afterEach(() => {
+  server.resetHandlers();
   cleanup();
 });
 
