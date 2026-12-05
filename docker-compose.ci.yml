@@ -44,11 +44,11 @@ services:
     networks:
       - notipoli-net
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/usuarios"]
+      test: ["CMD", "curl", "-f", "http://localhost:3000/usuarios"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 15s
 
   front-react:
     build:
@@ -64,11 +64,11 @@ services:
     networks:
       - notipoli-net
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/"]
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:80/"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 10s
 
 networks:
   notipoli-net:
