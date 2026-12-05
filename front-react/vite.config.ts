@@ -21,18 +21,18 @@ export default defineConfig({
   },
   base: '/',
   test: {
-    environment: 'jsdom',
+    // happy-dom es más ligero y compatible con threads (evita webidl/undici errors en forks)
+    environment: 'happy-dom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     testTimeout: 15000,
     // Configuración estable para CI (GitHub Actions Ubuntu runners)
-    // poolOptions fue removido en Vitest 4 - usar opciones top-level
-    // pool: 'forks' es más estable con jsdom en CI (evita webidl errors con threads)
+    // pool: 'threads' + happy-dom evita webidl/undici errors en CI
     // Spread con type assertion para evitar errores de tipos desactualizados (Vitest v5 runtime OK)
     ...({
-      pool: 'forks',
-      singleFork: true,
-      isolate: true,         // IMPORTANTE: aislar cada test file para evitar webidl leaks
+      pool: 'threads',
+      singleThread: true,     // Un solo thread - evita overhead
+      isolate: true,          // Aislar cada test file
       maxConcurrency: 1,
       fileParallelism: false,
       hookTimeout: 60000,
