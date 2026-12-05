@@ -40,5 +40,19 @@ export default defineConfig({
       sequence: { shuffle: false, hooks: 'list' },
       logHeapUsage: false,
     } as Record<string, unknown>),
+    // Cobertura: deshabilitar thresholds locales (se valida global en CI)
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json', 'json-summary', 'html', 'lcov'],
+      reportsDirectory: 'coverage',
+      thresholds: {
+        global: {
+          statements: 0,
+          branches: 0,
+          functions: 0,
+          lines: 0,
+        },
+      },
+    },
   },
 });
