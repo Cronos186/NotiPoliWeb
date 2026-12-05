@@ -39,12 +39,6 @@ export default defineConfig({
       teardownTimeout: 30000,
       sequence: { shuffle: false, hooks: 'list' },
       logHeapUsage: false,
-      // Evitar problemas con undici/webidl en forks
-      poolOptions: {
-        forks: {
-          singleFork: true,
-        },
-      },
     } as Record<string, unknown>),
     // Cobertura: deshabilitar thresholds locales (se valida global en CI)
     coverage: {
