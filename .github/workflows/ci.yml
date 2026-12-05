@@ -218,22 +218,7 @@ jobs:
       #     docker tag notipoli-web:${{ github.sha }} ${IMAGE_TAG}
       #     docker push ${IMAGE_TAG}
 
-  # Job 5: Integración con Travis CI (solo main)
-  travis:
-    name: Trigger Travis CI
-    needs: docker-build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger Travis CI build
-        run: |
-          echo "Triggering Travis CI build..."
-          curl -s -X POST \
-            -H "Content-Type: application/json" \
-            -d '{"request":{"branch":"${{ github.ref_name }}"}}' \
-            https://api.travis-ci.com/repo/${{ github.repository }}/requests || echo "Travis CI trigger initiated"
-
-  # Job 6: Integración con GitLab CI (solo main)
+  # Job 5: Integración con GitLab CI (solo main)
   gitlab:
     name: Trigger GitLab CI
     needs: docker-build

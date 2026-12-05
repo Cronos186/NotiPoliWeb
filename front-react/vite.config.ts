@@ -27,6 +27,8 @@ export default defineConfig({
     testTimeout: 15000,
     // Configuración de pool para CI (evita errores de forks en GitHub Actions)
     pool: 'forks',
+    // poolOptions es válido en Vitest v5 pero los types pueden estar desactualizados
+    // @ts-expect-error poolOptions existe en runtime
     poolOptions: {
       forks: {
         singleFork: true,
