@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { NotificacionProvider } from '@/context/NotificacionContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { NoticiasProvider } from '@/context/NoticiasContext';
 import { resetearEstadoGlobal } from '@/mocks/handlers';
-import { FILTROS, TAMANO_PAGINA } from '@/constants';
+import { FILTROS } from '@/constants';
 
 /* ============================================================
    NotiPoliWeb — Pruebas para NoticiasPage

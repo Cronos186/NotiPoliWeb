@@ -1,5 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import AcercaDePage from '@/pages/AcercaDePage';
@@ -109,7 +108,6 @@ describe('AcercaDePage', () => {
   it('renderiza el footer con copyright', () => {
     renderWithProviders(<AcercaDePage />);
 
-    const year = new Date().getFullYear();
     expect(screen.getByText(/NotiPoliWeb.*©.*\d{4}.*React/i)).toBeInTheDocument();
   });
 });
