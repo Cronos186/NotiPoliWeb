@@ -32,13 +32,19 @@ export default defineConfig({
     ...({
       pool: 'forks',
       singleFork: true,
-      isolate: false,
+      isolate: true,         // IMPORTANTE: aislar cada test file para evitar webidl leaks
       maxConcurrency: 1,
       fileParallelism: false,
       hookTimeout: 60000,
       teardownTimeout: 30000,
       sequence: { shuffle: false, hooks: 'list' },
       logHeapUsage: false,
+      // Evitar problemas con undici/webidl en forks
+      poolOptions: {
+        forks: {
+          singleFork: true,
+        },
+      },
     } as Record<string, unknown>),
     // Cobertura: deshabilitar thresholds locales (se valida global en CI)
     coverage: {
