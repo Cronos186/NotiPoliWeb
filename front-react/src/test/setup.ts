@@ -3,6 +3,10 @@ import { afterEach, beforeAll, afterAll } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { handlers } from '@/mocks/handlers';
+import { EventEmitter } from 'events';
+
+// Aumentar límite de listeners para evitar warnings MaxListenersExceededWarning en CI
+EventEmitter.defaultMaxListeners = 50;
 
 /* ============================================================
    Configuración compartida de las pruebas

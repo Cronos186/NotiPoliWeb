@@ -76,7 +76,7 @@ jobs:
         env:
           CI: true
           VITEST_POOL: forks
-          NODE_OPTIONS: "--max-old-space-size=4096 --max-listeners=50"
+          NODE_OPTIONS: "--max-old-space-size=4096"
 
       - name: Back-end tests
         run: cd back-nest && npm run test -- --coverage
