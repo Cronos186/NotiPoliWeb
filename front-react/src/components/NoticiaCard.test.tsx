@@ -111,7 +111,8 @@ describe('NoticiaCard', () => {
 
     renderWithProviders(<NoticiaCard noticia={noticiaMock} />);
 
-    const favButton = screen.getByLabelText(/Quitar Noticia de prueba de favoritos/);
+    // Usar getByRole para botones con nombre accesible (Tooltip puede afectar getByLabelText)
+    const favButton = screen.getByRole('button', { name: /Quitar Noticia de prueba de favoritos/ });
     expect(favButton).toBeInTheDocument();
   });
 });
