@@ -6,7 +6,11 @@ import { handlers } from '@/mocks/handlers';
 import { EventEmitter } from 'events';
 
 // Aumentar límite de listeners para evitar warnings MaxListenersExceededWarning en CI
-EventEmitter.defaultMaxListeners = 50;
+// GitHub Actions runners tienen límites bajos de file descriptors y EventEmitters
+EventEmitter.defaultMaxListeners = 100;
+if (typeof process !== 'undefined' && process.setMaxListeners) {
+  process.setMaxListeners(100);
+}
 
 /* ============================================================
    Configuración compartida de las pruebas

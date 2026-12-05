@@ -39,19 +39,20 @@ jobs:
       - name: Front-end typecheck
         run: cd front-react && npm run typecheck
         env:
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=2048"
 
       - name: Back-end typecheck
         run: cd back-nest && npm run typecheck
         env:
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=2048"
 
   # Job 2: Tests unitarios (rápido, sin DB)
   unit-tests:
     name: Tests Unitarios
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
-      VITEST_POOL: forks
+      UV_THREADPOOL_SIZE: 4
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
@@ -75,14 +76,14 @@ jobs:
         run: cd front-react && npm run test -- --reporter=verbose --coverage
         env:
           CI: true
-          VITEST_POOL: forks
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          UV_THREADPOOL_SIZE: 4
 
       - name: Back-end tests
         run: cd back-nest && npm run test -- --coverage
         env:
           CI: true
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=2048"
 
       - name: Subir cobertura front
         uses: actions/upload-artifact@v4

@@ -202,8 +202,8 @@ export const handlers = [
   http.post(`${API_BASE}/usuarios`, async ({ request }) => {
     const body = await request.json() as Usuario;
     usuariosSeed.push(body);
-    const { password, ...userWithoutPassword } = body;
-    return HttpResponse.json(userWithoutPassword, { status: 201 });
+    const sesion = { email: body.email, nombre: body.nombre, apellido: body.apellido };
+    return HttpResponse.json({ ok: true, sesion }, { status: 201 });
   }),
 
   // GET /usuarios/:email/favoritos - Obtener favoritos
@@ -220,10 +220,11 @@ export const handlers = [
     if (!usuariosFavoritos[email]) {
       usuariosFavoritos[email] = [];
     }
-    if (!usuariosFavoritos[email].includes(id)) {
+    const agregado = !usuariosFavoritos[email].includes(id);
+    if (agregado) {
       usuariosFavoritos[email].push(id);
     }
-    return HttpResponse.json({ success: true });
+    return HttpResponse.json(agregado);
   }),
 
   // DELETE /usuarios/:email/favoritos/:id - Quitar favorito
@@ -233,7 +234,7 @@ export const handlers = [
     if (usuariosFavoritos[email]) {
       usuariosFavoritos[email] = usuariosFavoritos[email].filter(fav => fav !== id);
     }
-    return HttpResponse.json({ success: true });
+    return HttpResponse.json(false);
   }),
 
   // POST /contacto - Guardar mensaje de contacto

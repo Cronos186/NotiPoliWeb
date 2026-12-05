@@ -26,13 +26,16 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     testTimeout: 15000,
     // Configuración estable para CI (GitHub Actions Ubuntu runners)
-    // poolOptions fue removido en Vitest 4 - opciones top-level en runtime
-    // Usamos type assertion para evitar errores de tipos desactualizados
+    // pool: 'threads' es más estable que forks en CI - comparte memoria, menos overhead
+    // Spread con type assertion para evitar errores de tipos desactualizados (Vitest v5 runtime OK)
     ...({
-      pool: 'forks',
-      singleFork: true,
+      pool: 'threads',
+      poolOptions: {
+        threads: { singleThread: true },
+      },
       isolate: false,
       maxConcurrency: 1,
+      fileParallelism: false,
       hookTimeout: 60000,
       teardownTimeout: 30000,
       sequence: { shuffle: false, hooks: 'list' },

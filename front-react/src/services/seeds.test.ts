@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cargarSemillas } from '@/services/seeds';
 import { STORAGE_KEYS, leer, escribir } from '@/services/storage';
 import type { Usuario, Noticia } from '@/types';
 
@@ -14,9 +13,16 @@ import type { Usuario, Noticia } from '@/types';
 // Nota: cargarSemillas usa una variable de módulo yaSembrado que impide re-ejecución.
 // Los tests deben ejecutarse en orden o resetear el estado del módulo.
 
+// Helper para obtener cargarSemillas fresco después de resetModules
+async function getCargarSemillas() {
+  const { cargarSemillas } = await import('@/services/seeds');
+  return cargarSemillas;
+}
+
 describe('seeds', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.resetModules(); // Reset module state (yaSembrado variable)
     localStorage.clear();
   });
 
@@ -25,7 +31,8 @@ describe('seeds', () => {
   });
 
   describe('cargarSemillas - primera ejecución', () => {
-    it('debe cargar usuarios, favoritos y noticias creadas', () => {
+    it('debe cargar usuarios, favoritos y noticias creadas', async () => {
+      const cargarSemillas = await getCargarSemillas();
       cargarSemillas();
 
       // Verificar usuarios
@@ -48,12 +55,7 @@ describe('seeds', () => {
   });
 
   describe('cargarSemillas - no sobrescribe datos existentes', () => {
-    beforeEach(() => {
-      // Ejecutar sembrado inicial
-      cargarSemillas();
-    });
-
-    it('no debe sobrescribir usuarios existentes', () => {
+    it('no debe sobrescribir usuarios existentes', async () => {
       const usuarioExistente: Usuario = {
         email: 'existente@mail.com',
         nombre: 'Existente',
@@ -63,7 +65,7 @@ describe('seeds', () => {
       };
       escribir(STORAGE_KEYS.USUARIOS, [usuarioExistente]);
 
-      // yaSembrado = true, así que no debería hacer nada
+      const cargarSemillas = await getCargarSemillas();
       cargarSemillas();
 
       const usuarios = leer<Usuario[]>(STORAGE_KEYS.USUARIOS, []);
@@ -71,17 +73,18 @@ describe('seeds', () => {
       expect(usuarios[0].email).toBe('existente@mail.com');
     });
 
-    it('no debe sobrescribir favoritos existentes', () => {
+    it('no debe sobrescribir favoritos existentes', async () => {
       const favoritosPropios = [99, 100];
       escribir(STORAGE_KEYS.FAVORITOS('juan@mail.com'), favoritosPropios);
 
+      const cargarSemillas = await getCargarSemillas();
       cargarSemillas();
 
       const favoritos = leer<number[]>(STORAGE_KEYS.FAVORITOS('juan@mail.com'), []);
       expect(favoritos).toEqual(favoritosPropios);
     });
 
-    it('no debe sobrescribir noticias creadas existentes', () => {
+    it('no debe sobrescribir noticias creadas existentes', async () => {
       const noticiaPropia: Noticia = {
         id: 999,
         titulo: 'Mi Noticia',
@@ -95,6 +98,7 @@ describe('seeds', () => {
       };
       escribir(STORAGE_KEYS.NOTICIAS_CREADAS, [noticiaPropia]);
 
+      const cargarSemillas = await getCargarSemillas();
       cargarSemillas();
 
       const noticias = leer<Noticia[]>(STORAGE_KEYS.NOTICIAS_CREADAS, []);
@@ -104,11 +108,9 @@ describe('seeds', () => {
   });
 
   describe('cargarSemillas - yaSembrado', () => {
-    beforeEach(() => {
+    it('no debe volver a sembrar si ya se ejecutó', async () => {
+      const cargarSemillas = await getCargarSemillas();
       cargarSemillas();
-    });
-
-    it('no debe volver a sembrar si ya se ejecutó', () => {
       const usuariosAntes = leer<Usuario[]>(STORAGE_KEYS.USUARIOS, []).length;
 
       cargarSemillas();
