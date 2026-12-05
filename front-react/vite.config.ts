@@ -26,27 +26,17 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     testTimeout: 15000,
     // Configuración estable para CI (GitHub Actions Ubuntu runners)
-    pool: 'forks',
-    // singleFork: true usa un solo worker - evita EventEmitter leaks
-    // poolOptions es válido en Vitest v5 runtime
-    // @ts-expect-error poolOptions existe en runtime
-    poolOptions: {
-      forks: {
-        singleFork: true,
-        isolate: false, // compartir contexto entre tests en el mismo fork
-      },
-    },
-    // No crear múltiples forks - secuencial
-    maxConcurrency: 1,
-    // Timeouts generosos para CI
-    hookTimeout: 60000,
-    teardownTimeout: 30000,
-    // Ejecutar tests en orden determinista
-    sequence: {
-      shuffle: false,
-      hooks: 'list',
-    },
-    // Evitar warnings de MaxListeners
-    logHeapUsage: false,
+    // poolOptions fue removido en Vitest 4 - opciones top-level en runtime
+    // Usamos type assertion para evitar errores de tipos desactualizados
+    ...({
+      pool: 'forks',
+      singleFork: true,
+      isolate: false,
+      maxConcurrency: 1,
+      hookTimeout: 60000,
+      teardownTimeout: 30000,
+      sequence: { shuffle: false, hooks: 'list' },
+      logHeapUsage: false,
+    } as Record<string, unknown>),
   },
 });
