@@ -5,6 +5,7 @@ import { useFavorito } from '@/hooks/useFavorito';
 import { AuthProvider } from '@/context/AuthContext';
 import { NotificacionProvider } from '@/context/NotificacionContext';
 import { NoticiasProvider } from '@/context/NoticiasContext';
+import { resetearEstadoGlobal } from '@/mocks/handlers';
 
 // Wrapper para tests con providers necesarios
 function TestWrapper({ children }: { children: React.ReactNode }) {
@@ -29,14 +30,15 @@ function renderHookWithProviders() {
    NotiPoliWeb — Pruebas para useFavorito
    Comportamiento: hook que gestiona favoritos (requiere sesión)
    Módulo: front-react/src/hooks/useFavorito.ts
-   Tests existentes: NINGUNO
-   Instrucción del usuario: "procede" (implementar plan de tests faltantes)
+   Tests existentes: front-react/src/hooks/useFavorito.test.tsx
+   Instrucción del usuario: "tengo algunos errores en los test automaticos de front-react"
    ============================================================ */
 
 describe('useFavorito', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    resetearEstadoGlobal();
   });
 
   afterEach(() => {

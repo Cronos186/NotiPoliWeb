@@ -1,18 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as authService from '@/services/authService';
+import { resetearEstadoGlobal } from '@/mocks/handlers';
 
 /* ============================================================
    NotiPoliWeb — Pruebas para authService
    Comportamiento: registro, login, validación email único, gestión sesión
    Módulo: front-react/src/services/authService.ts
-   Tests existentes: NINGUNO
-   Instrucción del usuario: "el plan ya esta iniciado, continualo"
+   Tests existentes: front-react/src/services/authService.test.ts
+   Instrucción del usuario: "tengo algunos errores en los test automaticos de front-react"
    ============================================================ */
 
 describe('authService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    resetearEstadoGlobal();
   });
 
   afterEach(() => {
