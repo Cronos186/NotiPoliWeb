@@ -25,5 +25,24 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     testTimeout: 15000,
+    // Configuración de pool para CI (evita errores de forks en GitHub Actions)
+    pool: 'forks',
+    poolOptions: {
+      forks: {
+        singleFork: true,
+      },
+    },
+    // Compartir jsdom entre tests para reducir overhead
+    isolate: false,
+    // Configuración específica para CI
+    maxConcurrency: process.env.CI ? 1 : 4,
+    // Aumentar timeouts en CI
+    hookTimeout: process.env.CI ? 30000 : 10000,
+    teardownTimeout: process.env.CI ? 30000 : 10000,
+    // Deshabilitar paralelismo en CI para estabilidad
+    sequence: {
+      shuffle: false,
+      hooks: 'list',
+    },
   },
 });

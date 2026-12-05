@@ -46,6 +46,8 @@ jobs:
   unit-tests:
     name: Tests Unitarios
     runs-on: ubuntu-latest
+    env:
+      VITEST_POOL: forks
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
@@ -69,6 +71,7 @@ jobs:
         run: cd front-react && npm run test -- --reporter=verbose --coverage
         env:
           CI: true
+          VITEST_POOL: forks
 
       - name: Back-end tests
         run: cd back-nest && npm run test -- --coverage
