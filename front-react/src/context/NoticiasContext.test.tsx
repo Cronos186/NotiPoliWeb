@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { NoticiasProvider, useNoticias } from '@/context/NoticiasContext';
 import { NotificacionProvider } from '@/context/NotificacionContext';
 import { AuthProvider } from '@/context/AuthContext';
-import { renderHook, act } from '@testing-library/react';
 
 /* ============================================================
    NotiPoliWeb — Pruebas para NoticiasContext

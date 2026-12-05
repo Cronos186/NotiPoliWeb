@@ -1,6 +1,6 @@
-import { ReactNode } from 'react';
-import { render, RenderOptions } from '@testing-library/react';
-import { MemoryRouter, MemoryRouterProps } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { render, type RenderOptions } from '@testing-library/react';
+import { MemoryRouter, type MemoryRouterProps } from 'react-router-dom';
 import { NoticiasProvider } from '@/context/NoticiasContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { NotificacionProvider } from '@/context/NotificacionContext';

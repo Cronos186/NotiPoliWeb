@@ -16,7 +16,7 @@ import { renderHook, act } from '@testing-library/react';
 
 // Componente de prueba para acceder al contexto
 function TestComponent() {
-  const { sesion, autenticado, login, registro, cerrarSesion } = useAuth();
+  const { sesion, autenticado, login, cerrarSesion } = useAuth();
   return (
     <div>
       <span data-testid="autenticado">{String(autenticado)}</span>

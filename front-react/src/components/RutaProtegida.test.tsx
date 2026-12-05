@@ -25,7 +25,7 @@ function LoginPage() {
 }
 
 // Wrapper con providers
-function TestWrapper({ children, initialEntries = ['/protegido'] }: { children: React.ReactNode; initialEntries?: string[] }) {
+function TestWrapper({ initialEntries = ['/protegido'] }: { initialEntries?: string[] }) {
   return (
     <MemoryRouter initialEntries={initialEntries}>
       <NotificacionProvider>
@@ -46,8 +46,8 @@ function TestWrapper({ children, initialEntries = ['/protegido'] }: { children: 
   );
 }
 
-function renderWithProviders(ui: React.ReactNode, initialEntries?: string[]) {
-  return render(ui, { wrapper: ({ children }) => <TestWrapper initialEntries={initialEntries}>{children}</TestWrapper> });
+function renderWithProviders(_ui: React.ReactNode, initialEntries?: string[]) {
+  return render(<TestWrapper initialEntries={initialEntries} />);
 }
 
 describe('RutaProtegida', () => {
@@ -61,7 +61,7 @@ describe('RutaProtegida', () => {
   });
 
   it('redirige a /login si no hay sesión', () => {
-    renderWithProviders(null, ['/protegido']);
+    renderWithProviders(undefined, ['/protegido']);
 
     // Debe mostrar la página de login
     expect(screen.getByTestId('login-page')).toBeInTheDocument();
@@ -75,14 +75,14 @@ describe('RutaProtegida', () => {
       apellido: 'Pérez'
     }));
 
-    renderWithProviders(null, ['/protegido']);
+    renderWithProviders(undefined, ['/protegido']);
 
     expect(screen.getByTestId('pagina-protegida')).toBeInTheDocument();
     expect(screen.queryByTestId('login-page')).not.toBeInTheDocument();
   });
 
   it('pasa state con desde y motivo al navegar a login', () => {
-    renderWithProviders(null, ['/protegido']);
+    renderWithProviders(undefined, ['/protegido']);
 
     // Verificar que la redirección incluye state
     // MemoryRouter maneja la navegación internamente
@@ -91,7 +91,7 @@ describe('RutaProtegida', () => {
 
   it('permite acceso a ruta pública sin sesión', () => {
     // Renderizar una ruta pública (login) sin sesión
-    function PublicWrapper({ children }: { children: React.ReactNode }) {
+    function PublicWrapper() {
       return (
         <MemoryRouter initialEntries={['/login']}>
           <NotificacionProvider>
@@ -120,7 +120,7 @@ describe('RutaProtegida', () => {
     }));
 
     // Primera ruta protegida
-    const { rerender } = renderWithProviders(null, ['/protegido']);
+    const { rerender } = renderWithProviders(undefined, ['/protegido']);
     expect(screen.getByTestId('pagina-protegida')).toBeInTheDocument();
 
     // Navegar a otra ruta protegida (simulado con rerender)

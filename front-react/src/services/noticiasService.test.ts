@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as noticiasService from '@/services/noticiasService';
-import type { Noticia, NoticiaFormValues, Categoria } from '@/types';
+import type { Noticia, NoticiaFormValues } from '@/types';
 
 /* ============================================================
    NotiPoliWeb — Pruebas para noticiasService

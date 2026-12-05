@@ -12,7 +12,7 @@ function DummyPage() {
 }
 
 // Wrapper para tests con providers necesarios
-function TestWrapper({ children }: { children: React.ReactNode }) {
+function TestWrapper() {
   return (
     <MemoryRouter initialEntries={['/']}>
       <NotificacionProvider>

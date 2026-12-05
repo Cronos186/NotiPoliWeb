@@ -1,6 +1,5 @@
 import Pagination from '@mui/material/Pagination';
 import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 /* ============================================================
@@ -43,8 +42,8 @@ export default function Paginador({
   if (totalPaginas <= 1) return null;
 
   return (
-    <Stack alignItems="center" gap={1.5} mt={5} sx={{ ...sx }}>
-      <div display="flex" alignItems="center" gap={1} data-testid="paginador">
+    <Stack direction="column" spacing={1.5} sx={{ ...sx, alignItems: 'center', mt: 5 }}>
+      <Stack direction="row" spacing={1} data-testid="paginador" sx={{ alignItems: 'center' }}>
         <Pagination
           count={totalPaginas}
           page={pagina}
@@ -59,7 +58,7 @@ export default function Paginador({
           Página {pagina} de {totalPaginas}
           {resumen ? ` · ${resumen}` : ''}
         </span>
-      </div>
+      </Stack>
     </Stack>
   );
 }

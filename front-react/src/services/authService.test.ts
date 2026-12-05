@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as authService from '@/services/authService';
-import * as storage from '@/services/storage';
-import { STORAGE_KEYS } from '@/services/storage';
 
 /* ============================================================
    NotiPoliWeb — Pruebas para authService

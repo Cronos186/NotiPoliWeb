@@ -1,0 +1,78 @@
+# Docker Compose para CI/CD - NotiPoliWeb
+# Uso: docker compose -f docker-compose.ci.yml up -d
+# Optimizado para GitHub Actions con PostgreSQL como servicio
+
+services:
+  db:
+    image: postgres:15
+    container_name: notipoli-db-ci
+    environment:
+      POSTGRES_USER: ${DB_USER:-user}
+      POSTGRES_PASSWORD: ${DB_PASS:-password}
+      POSTGRES_DB: ${DB_NAME:-notipolibd}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - notipoli-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-user} -d ${DB_NAME:-notipolibd}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  back-nest:
+    build:
+      context: ./back-nest
+      dockerfile: Dockerfile
+    container_name: notipoli-back-ci
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-user}
+      DB_PASS: ${DB_PASS:-password}
+      DB_NAME: ${DB_NAME:-notipolibd}
+      PORT: 3000
+      NODE_ENV: test
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - notipoli-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/usuarios"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  front-react:
+    build:
+      context: ./front-react
+      dockerfile: Dockerfile
+    container_name: notipoli-front-ci
+    ports:
+      - "3001:80"
+    environment:
+      REACT_APP_API_URL: http://back-nest:3000
+    depends_on:
+      - back-nest
+    networks:
+      - notipoli-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+networks:
+  notipoli-net:
+    driver: bridge
+
+volumes:
+  postgres_data:

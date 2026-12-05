@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { MemoryRouter, NavLink } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import Header from '@/components/Header';
 import { AuthProvider } from '@/context/AuthContext';
 import { NotificacionProvider } from '@/context/NotificacionContext';

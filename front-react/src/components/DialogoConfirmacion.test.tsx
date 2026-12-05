@@ -180,8 +180,7 @@ describe('DialogoConfirmacion', () => {
     expect(screen.getByText(': mensaje')).toBeInTheDocument();
   });
 
-  it('cierra al hacer clic en overlay (onClose)', () => {
-    const onClose = vi.fn();
+  it('cierra al hacer clic en overlay', () => {
     render(
       <DialogoConfirmacion
         abierto={true}
