@@ -1,0 +1,132 @@
+# GitLab CI Pipeline - NotiPoliWeb
+# Usa variables de BD desde secretos de GitLab (DB_USER, DB_PASS, DB_NAME)
+# Flujo similar a .github/workflows/ci.yml
+
+stages:
+  - lint_and_typecheck
+  - unit_tests
+  - coverage_check
+  - docker_build
+
+# ============================================
+# VARIABLES DE ENTORNO
+# Estas se sobreescribirán desde GitLab CI/CD Settings → Variables
+# o desde variables de entorno del runner
+# ============================================
+variables:
+  # Valores por defecto si no hay secrets configurados
+  DB_USER: "${DB_USER:-user}"
+  DB_PASS: "${DB_PASS:-password}"
+  DB_NAME: "${DB_NAME:-notipolibd}"
+  NODE_ENV: "test"
+  REGISTRY: "ghcr.io"
+  IMAGE_NAME: "$CI_REGISTRY_IMAGE"
+
+# ============================================
+# 1. LINT Y TYPECHECK
+# ============================================
+lint_and_typecheck:
+  stage: lint_and_typecheck
+  image: node:20
+  script:
+    - echo "=== Lint y Typecheck ==="
+    - cd front-react && npm ci && npm run typecheck
+    - cd ../back-nest && npm ci && npm run typecheck
+  artifacts:
+    expire_in: 1 day
+
+# ============================================
+# 2. TEST UNITARIOS CON BD
+# ============================================
+unit_tests:
+  stage: unit_tests
+  image: node:20
+  services:
+    - name: postgres:15
+      alias: db
+  # Variables de BD se pasan aquí para que el servicio Postgres tenga credenciales
+  environment:
+    POSTGRES_USER: "$DB_USER"
+    POSTGRES_PASSWORD: "$DB_PASS"
+    POSTGRES_DB: "$DB_NAME"
+  script:
+    - echo "=== Tests Unitarios con BD ==="
+    - echo "Conectando a BD: $DB_USER@$db/$DB_NAME"
+    - cd front-react && npm ci
+    - cd ../back-nest && npm ci && npm run test -- --coverage
+  artifacts:
+    reports:
+      junit: back-nest/junit.xml 2>/dev/null || true
+    expire_in: 2 days
+
+# ============================================
+# 3. VERIFICACIÓN DE COBERTURA
+# ============================================
+coverage_check:
+  stage: coverage_check
+  needs:
+    - unit_tests
+  script:
+    - echo "=== Verificar Cobertura Global ≥ 80% ==="
+    - echo "Leyendo cobertura front con DB_USER=$DB_USER..."
+    - FRONT_LINES=$(cat front-react/coverage/coverage-summary.json | jq -r '.total.lines.pct // 0')
+    - BACK_LINES=$(cat back-nest/coverage/coverage-report.json | jq -r '.total.lines.pct // 0')
+    - echo "Front: ${FRONT_LINES}%, Back: ${BACK_LINES}%"
+    - TOTAL=$((FRONT_LINES + BACK_LINES))
+    - if [ "$TOTAL" -gt 0 ]; then
+      - GLOBAL=$(echo "scale=2; ($FRONT_LINES + $BACK_LINES) / 2" | bc)
+      - else
+      - GLOBAL=0
+      - fi
+    - echo "Cobertura global: ${GLOBAL}%"
+    - THRESHOLD=80
+    - awk -v g="$GLOBAL" -v t="$THRESHOLD" 'BEGIN {exit (g >= t) ? 0 : 1}'
+    - if [ $? -eq 0 ]; then
+        - echo "✅ Cobertura global ≥ ${THRESHOLD}% - PASA"
+      - else
+        - echo "❌ Cobertura global < ${THRESHOLD}% - FALLA"
+        - exit 1
+      - fi
+  artifacts:
+    expire_in: 2 days
+
+# ============================================
+# 4. BUILD DOCKER CON PUBLISH A GHCR
+# ============================================
+docker_build:
+  stage: docker_build
+  image: docker:20.10.23
+  services:
+    - name: docker:20.10.23-dind
+      alias: docker
+  # Login a GHCR usando secrets de GitLab
+  script:
+    - echo "=== Build y Push a GitHub Container Registry ==="
+    - echo "Logueándose en GHCR con usuario $CI_REGISTRY_USER..."
+    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u "$CI_REGISTRY_USER" --password-stdin
+    - echo "Building multi-service stack..."
+    - docker compose -f docker-compose.ci.yml build
+    - echo "Tagging images..."
+    - docker tag notipoli-web-front-react:latest $IMAGE_NAME:latest
+    - docker tag notipoli-web-back-nest:latest $IMAGE_NAME:latest
+    - echo "Pushing images..."
+    - docker push $IMAGE_NAME:latest
+    - echo "✅ Imagen publicada a GitHub Container Registry"
+    - echo "📦 Images pushed:"
+    - docker images $IMAGE_NAME:*
+  only:
+    - main
+    - arquitectura-3-contenedores
+
+# ============================================
+# OPCIONAL: DESPLIEGUE A STAGING
+# ============================================
+# deploy_staging:
+#   stage: deploy_staging
+#   image: docker:20.10.23
+#   script:
+#     - echo "Desplegando a entorno staging..."
+#     - docker compose -f docker-compose.ci.yml up -d
+#     - echo "✅ Deploy a staging completado"
+#   only:
+#     - main
