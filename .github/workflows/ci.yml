@@ -27,7 +27,6 @@ jobs:
 
       - name: Instalar dependencias
         run: |
-          npm ci
           cd front-react && npm ci
           cd back-nest && npm ci
 

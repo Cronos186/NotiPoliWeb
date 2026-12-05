@@ -8,6 +8,9 @@ import { handlers } from '@/mocks/handlers';
    Configuración compartida de las pruebas
    ============================================================ */
 
+// Configurar variable de entorno para la API (usada por los servicios)
+import.meta.env.REACT_APP_API_URL = 'http://localhost:3000';
+
 // Configurar servidor MSW para interceptar peticiones HTTP
 const server = setupServer(...handlers);
 

@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { Noticia, Categoria, Usuario } from '@/types';
+import type { Noticia, Categoria, Usuario, MensajeContacto } from '@/types';
 
 // Datos semilla para pruebas - usar los mismos datos que seed
 const noticiasSeed: Noticia[] = [
@@ -134,19 +134,25 @@ const usuariosSeed: Usuario[] = [
 ];
 
 const usuariosFavoritos: Record<string, number[]> = {
-  'juan@mail.com': [1, 5],
-  'maria@mail.com': [2, 3],
+  'juan@mail.com': [1, 3, 5],
+  'maria@mail.com': [2, 6],
+  'carlos@mail.com': [7],
+  'ana@mail.com': [4, 8],
 };
 
-// Handlers MSW - URLs absolutas para coincidir con API_URL en tests
+const mensajesContacto: MensajeContacto[] = [];
+
+const API_BASE = 'http://localhost:3000';
+
+// Handlers MSW - Usan la misma URL base que los servicios (REACT_APP_API_URL)
 export const handlers = [
   // GET /noticias - Listar noticias
-  http.get('http://localhost:3000/noticias', () => {
+  http.get(`${API_BASE}/noticias`, () => {
     return HttpResponse.json(noticiasSeed);
   }),
 
   // GET /noticias/:id - Obtener noticia por ID
-  http.get('/noticias/:id', ({ params }) => {
+  http.get(`${API_BASE}/noticias/:id`, ({ params }) => {
     const id = Number(params.id);
     const noticia = noticiasSeed.find(n => n.id === id);
     if (!noticia) {
@@ -156,7 +162,7 @@ export const handlers = [
   }),
 
   // POST /noticias - Crear noticia
-  http.post('/noticias', async ({ request }) => {
+  http.post(`${API_BASE}/noticias`, async ({ request }) => {
     const body = await request.json() as Omit<Noticia, 'id'>;
     const nuevaNoticia: Noticia = {
       ...body,
@@ -167,23 +173,23 @@ export const handlers = [
   }),
 
   // DELETE /noticias/:id - Eliminar noticia
-  http.delete('/noticias/:id', ({ params }) => {
+  http.delete(`${API_BASE}/noticias/:id`, ({ params }) => {
     const id = Number(params.id);
     const index = noticiasSeed.findIndex(n => n.id === id);
     if (index === -1) {
       return new HttpResponse(null, { status: 404 });
     }
     noticiasSeed.splice(index, 1);
-    return HttpResponse(null, { status: 204 });
+    return new HttpResponse(null, { status: 204 });
   }),
 
   // GET /usuarios - Listar usuarios
-  http.get('/usuarios', () => {
+  http.get(`${API_BASE}/usuarios`, () => {
     return HttpResponse.json(usuariosSeed.map(({ password, ...u }) => u));
   }),
 
   // GET /usuarios/:email - Obtener usuario por email (maneja encoding)
-  http.get('/usuarios/:email', ({ params }) => {
+  http.get(`${API_BASE}/usuarios/:email`, ({ params }) => {
     const email = decodeURIComponent(params.email as string);
     const usuario = usuariosSeed.find(u => u.email === email);
     if (!usuario) {
@@ -193,7 +199,7 @@ export const handlers = [
   }),
 
   // POST /usuarios - Crear usuario
-  http.post('/usuarios', async ({ request }) => {
+  http.post(`${API_BASE}/usuarios`, async ({ request }) => {
     const body = await request.json() as Usuario;
     usuariosSeed.push(body);
     const { password, ...userWithoutPassword } = body;
@@ -201,14 +207,14 @@ export const handlers = [
   }),
 
   // GET /usuarios/:email/favoritos - Obtener favoritos
-  http.get('/usuarios/:email/favoritos', ({ params }) => {
+  http.get(`${API_BASE}/usuarios/:email/favoritos`, ({ params }) => {
     const email = decodeURIComponent(params.email as string);
     const favoritos = usuariosFavoritos[email] || [];
     return HttpResponse.json(favoritos);
   }),
 
   // POST /usuarios/:email/favoritos/:id - Agregar favorito
-  http.post('/usuarios/:email/favoritos/:id', ({ params }) => {
+  http.post(`${API_BASE}/usuarios/:email/favoritos/:id`, ({ params }) => {
     const email = decodeURIComponent(params.email as string);
     const id = Number(params.id);
     if (!usuariosFavoritos[email]) {
@@ -221,7 +227,7 @@ export const handlers = [
   }),
 
   // DELETE /usuarios/:email/favoritos/:id - Quitar favorito
-  http.delete('/usuarios/:email/favoritos/:id', ({ params }) => {
+  http.delete(`${API_BASE}/usuarios/:email/favoritos/:id`, ({ params }) => {
     const email = decodeURIComponent(params.email as string);
     const id = Number(params.id);
     if (usuariosFavoritos[email]) {
@@ -230,8 +236,20 @@ export const handlers = [
     return HttpResponse.json({ success: true });
   }),
 
+  // POST /contacto - Guardar mensaje de contacto
+  http.post(`${API_BASE}/contacto`, async ({ request }) => {
+    const body = await request.json() as MensajeContacto;
+    mensajesContacto.push(body);
+    return HttpResponse.json({ success: true }, { status: 201 });
+  }),
+
+  // GET /contacto - Obtener mensajes de contacto
+  http.get(`${API_BASE}/contacto`, () => {
+    return HttpResponse.json(mensajesContacto);
+  }),
+
   // POST /auth/login - Login mock
-  http.post('/auth/login', async ({ request }) => {
+  http.post(`${API_BASE}/auth/login`, async ({ request }) => {
     const body = await request.json() as { email: string; password: string };
     const usuario = usuariosSeed.find(u => u.email === body.email && u.password === body.password);
 
