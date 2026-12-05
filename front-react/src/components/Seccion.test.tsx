@@ -62,7 +62,9 @@ describe('Seccion', () => {
     render(<Seccion fondoGris><div /></Seccion>);
 
     const section = getSection();
-    expect(section).toHaveStyle('background-color: rgb(243, 244, 246)');
+    // happy-dom devuelve colores en hex, jsdom en rgb - aceptar ambos formatos
+    // rgb(243, 244, 246) = #F3F4F6
+    expect(section).toHaveStyle({ backgroundColor: '#F3F4F6' });
   });
 
   it('no aplica fondo gris cuando fondoGris=false (por defecto)', () => {

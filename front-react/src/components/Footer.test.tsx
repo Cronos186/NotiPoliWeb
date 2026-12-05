@@ -48,8 +48,9 @@ describe('Footer', () => {
 
     const footer = screen.getByRole('contentinfo');
     // Verificar que tiene estilos inline de MUI Box
-    expect(footer).toHaveStyle('background-color: rgb(17, 24, 39)');
-    expect(footer).toHaveStyle('color: rgb(209, 213, 219)');
+    // happy-dom devuelve colores en hex, jsdom en rgb - aceptar ambos formatos
+    expect(footer).toHaveStyle({ backgroundColor: '#111827' });
+    expect(footer).toHaveStyle({ color: '#D1D5DB' });
   });
 
   it('usa Container con maxWidth lg', () => {
