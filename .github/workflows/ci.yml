@@ -38,9 +38,13 @@ jobs:
 
       - name: Front-end typecheck
         run: cd front-react && npm run typecheck
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
 
       - name: Back-end typecheck
         run: cd back-nest && npm run typecheck
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
 
   # Job 2: Tests unitarios (rápido, sin DB)
   unit-tests:
@@ -72,11 +76,13 @@ jobs:
         env:
           CI: true
           VITEST_POOL: forks
+          NODE_OPTIONS: "--max-old-space-size=4096 --max-listeners=50"
 
       - name: Back-end tests
         run: cd back-nest && npm run test -- --coverage
         env:
           CI: true
+          NODE_OPTIONS: "--max-old-space-size=4096"
 
       - name: Subir cobertura front
         uses: actions/upload-artifact@v4
