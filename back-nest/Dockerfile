@@ -1,5 +1,7 @@
-FROM node:20-alpine
+FROM node:24-alpine
 WORKDIR /app
+# Install curl for health checks
+RUN apk add --no-cache curl
 COPY package*.json ./
 RUN npm install
 COPY . .

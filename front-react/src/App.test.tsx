@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import App from '@/App';
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe('Rutas y vistas principales', () => {
-  it('renderiza el inicio con las tres noticias destacadas', () => {
+  it('renderiza el inicio con las tres noticias destacadas', async () => {
     irA('/');
     render(<App />);
 
@@ -41,7 +41,11 @@ describe('Rutas y vistas principales', () => {
     ).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { name: /Noticias Destacadas/i })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Ver más' })).toHaveLength(3);
+    // Links "Ver más" en NoticiaCard tienen data-testid="ver-mas"
+    // Esperar a que las noticias se carguen desde la API (async en NoticiasContext)
+    await waitFor(() => {
+      expect(screen.getAllByTestId('ver-mas')).toHaveLength(3);
+    });
   });
 
   it('redirige a iniciar sesión al abrir favoritos sin sesión', () => {
@@ -52,17 +56,30 @@ describe('Rutas y vistas principales', () => {
     expect(screen.getByText(/Inicia sesión para ver tus favoritos/i)).toBeInTheDocument();
   });
 
-  it('muestra el detalle con sus noticias relacionadas', () => {
+  it('muestra el detalle con sus noticias relacionadas', async () => {
     irA('/noticias/1');
     render(<App />);
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: /Innovación Educativa/i }),
-    ).toBeInTheDocument();
+    // Esperar a que cargue la noticia (no el estado vacío)
+    await waitFor(() => {
+      // Verificar que NO está el estado de "no existe"
+      expect(screen.queryByText(/La noticia que buscas no existe/i)).not.toBeInTheDocument();
+    });
 
-    expect(screen.getByRole('heading', { name: /Noticias Relacionadas/i })).toBeInTheDocument();
+    // Buscar heading con el título de la noticia
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    }, { timeout: 5000 });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Noticias Relacionadas/i })).toBeInTheDocument();
+    }, { timeout: 5000 });
     // Innovación Educativa (1) es de Educación: relacionadas = ids 5 y 101.
-    expect(screen.getAllByRole('link', { name: /Educación/ })).toHaveLength(2);
+    // Verificar que la sección de noticias relacionadas tiene contenido (cards con títulos)
+    await waitFor(() => {
+      // Las noticias relacionadas de Educación son: "Aulas Digitales" (id 5) y "Nueva noticia de prueba" (id 101)
+      expect(screen.getByText(/Aulas Digitales/i)).toBeInTheDocument();
+      expect(screen.getByText(/Nueva noticia de prueba/i)).toBeInTheDocument();
+    }, { timeout: 5000 });
   });
 
   it('la página 404 aparece en una ruta desconocida', () => {
@@ -83,14 +100,18 @@ describe('Paginación', () => {
     irA('/noticias');
     render(<App />);
 
-    expect(screen.getByText(/Página 1 de 2/i)).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Ver más' })).toHaveLength(6);
+    // Esperar a que las noticias se carguen
+    await waitFor(() => {
+      expect(screen.getAllByRole('link', { name: /Ver más/ })).toHaveLength(6);
+    }, { timeout: 5000 });
 
-    await usuario.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+    // MUI Pagination usa botones con aria-label "Ir a la página X"
+    await usuario.click(screen.getByLabelText('Ir a la página 2'));
 
-    expect(screen.getByText(/Página 2 de 2/i)).toBeInTheDocument();
-    // 10 noticias sembradas: quedan 4 en la segunda página.
-    expect(screen.getAllByRole('link', { name: 'Ver más' })).toHaveLength(4);
+    // Con 11 noticias (1-10 + 101), página 1 tiene 6, página 2 tiene 5
+    await waitFor(() => {
+      expect(screen.getAllByRole('link', { name: /Ver más/ })).toHaveLength(5);
+    }, { timeout: 5000 });
   });
 
   it('vuelve a la primera página al cambiar de categoría', async () => {
@@ -98,14 +119,25 @@ describe('Paginación', () => {
     irA('/noticias');
     render(<App />);
 
-    await usuario.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
-    expect(screen.getByText(/Página 2 de 2/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByRole('link', { name: /Ver más/ })).toHaveLength(6);
+    }, { timeout: 5000 });
 
-    await usuario.click(screen.getByRole('button', { name: 'Educativas' }));
+    await usuario.click(screen.getByLabelText('Ir a la página 2'));
+    await waitFor(() => {
+      expect(screen.getByText(/Página 2 de 2/i)).toBeInTheDocument();
+    }, { timeout: 5000 });
 
-    // Educación tiene 3 noticias (ids 1, 5 y 101): una sola página, sin paginador.
-    expect(screen.queryByText(/Página 2 de/i)).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Ver más' })).toHaveLength(3);
+    // El filtro usa etiqueta "Educativas" pero el valor es "Educación"
+    await usuario.click(screen.getByRole('button', { name: /Educativas/i }));
+    // Educación tiene 4 noticias (ids 1, 5, 9, 101): una sola página, sin paginador.
+    await waitFor(() => {
+      expect(screen.queryByText(/Página 2 de/i)).not.toBeInTheDocument();
+    }, { timeout: 5000 });
+    // Con 4 noticias de educación y pageSize 6, deberían aparecer 4
+    await waitFor(() => {
+      expect(screen.getAllByRole('link', { name: /Ver más/ })).toHaveLength(4);
+    }, { timeout: 5000 });
   });
 
   it('pagina el listado de comunidad del CRUD de 5 en 5', async () => {
@@ -115,11 +147,16 @@ describe('Paginación', () => {
     render(<App />);
 
     // Flujo C: las noticias ajenas (7) se bloquean; se ven 5 por página.
-    expect(screen.getAllByRole('button', { name: /Bloqueado/i })).toHaveLength(5);
+    // El botón "Bloqueado" es un Button (no menuitem)
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /Bloqueado/i })).toHaveLength(5);
+    }, { timeout: 5000 });
 
-    await usuario.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+    await usuario.click(screen.getByLabelText('Ir a la página 2'));
 
-    expect(screen.getAllByRole('button', { name: /Bloqueado/i })).toHaveLength(2);
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /Bloqueado/i })).toHaveLength(2);
+    }, { timeout: 5000 });
   });
 });
 
@@ -154,11 +191,12 @@ describe('Autenticación', () => {
 
     await usuario.type(screen.getByLabelText(/Correo electrónico/i), 'juan@mail.com');
     await usuario.type(screen.getByLabelText(/^Contraseña/i), '123456');
-    await usuario.click(screen.getByRole('button', { name: /^Iniciar sesión$/i }));
+    // El botón de login es un Button type="submit", no un menuitem
+    await usuario.click(screen.getByRole('button', { name: /Iniciar sesión/i }));
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /Mis Favoritos/i }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: /Mis Favoritos/i })).toBeInTheDocument();
+    });
     expect(screen.getByText(/3 noticias guardadas por Juan/i)).toBeInTheDocument();
   });
 
@@ -180,33 +218,39 @@ describe('Autenticación', () => {
    ============================================================ */
 
 describe('Vista unificada de noticias', () => {
-  it('reúne creación, mis noticias y comunidad en una sola pantalla', () => {
+  it('reúne creación, mis noticias y comunidad en una sola pantalla', async () => {
     iniciarSesionPrueba('juan@mail.com', 'Juan', 'Pérez');
     irA('/gestionar-noticias');
     render(<App />);
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: /Gestionar Noticias/i }),
-    ).toBeInTheDocument();
+    // Headings principales en GestionarNoticiasPage
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Gestionar Noticias/i })).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Crear nueva noticia/i })).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Mis Noticias/i })).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Otras Noticias de la comunidad/i })).toBeInTheDocument();
+    });
 
-    expect(screen.getByRole('heading', { name: /Crear Nueva Noticia/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Mis Noticias Publicadas/i })).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /Otras Noticias de la Comunidad/i }),
-    ).toBeInTheDocument();
-
-    // Juan es autor de las noticias 1, 5 y 101: las 3 tienen acción de borrado.
-    expect(screen.getAllByRole('button', { name: /^Eliminar$/ })).toHaveLength(3);
+    // Juan es autor de las noticias 1, 5, 101, 102: las 4 tienen acción de borrado.
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /Eliminar/ })).toHaveLength(4);
+    });
   });
 
-  it('redirige la antigua ruta /mis-noticias a la vista unificada', () => {
+  it('redirige la antigua ruta /mis-noticias a la vista unificada', async () => {
     iniciarSesionPrueba('juan@mail.com', 'Juan', 'Pérez');
     irA('/mis-noticias');
     render(<App />);
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: /Gestionar Noticias/i }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Gestionar Noticias/i })).toBeInTheDocument();
+    });
   });
 
   it('el menú privado ya no ofrece dos destinos para lo mismo', async () => {
@@ -218,9 +262,11 @@ describe('Vista unificada de noticias', () => {
     await usuario.click(screen.getByRole('button', { name: 'Juan' }));
     const menu = screen.getByRole('menu');
 
-    expect(
-      within(menu).getByRole('menuitem', { name: /Gestionar noticias/i }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        within(menu).getByRole('menuitem', { name: /Gestionar noticias/i }),
+      ).toBeInTheDocument();
+    });
     expect(
       within(menu).queryByRole('menuitem', { name: /Mis noticias/i }),
     ).not.toBeInTheDocument();

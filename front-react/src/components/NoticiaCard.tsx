@@ -70,6 +70,7 @@ export default function NoticiaCard({ noticia }: { noticia: Noticia }) {
           to={`/noticias/${noticia.id}`}
           variant="contained"
           fullWidth
+          data-testid="ver-mas"
         >
           Ver más
         </Button>

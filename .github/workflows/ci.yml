@@ -6,58 +6,298 @@ on:
   pull_request:
     branches: [ main, arquitectura-3-contenedores ]
 
+env:
+  # Variables por defecto (sobrescritas por secrets en jobs que lo necesiten)
+  DB_USER: user
+  DB_PASS: password
+  DB_NAME: notipolibd
+
 jobs:
-  # Job 1: Build de imágenes Docker
-  build:
-    name: Build imágenes Docker
+  # Job 1: Lint y Typecheck (rápido, sin DB)
+  lint-and-typecheck:
+    name: Lint y Typecheck
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            front-react/package-lock.json
+            back-nest/package-lock.json
+
+      - name: Instalar dependencias front
+        run: cd front-react && npm ci
+
+      - name: Instalar dependencias back
+        run: cd back-nest && npm ci
+
+      - name: Front-end typecheck
+        run: cd front-react && npm run typecheck
+        env:
+          NODE_OPTIONS: "--max-old-space-size=2048"
+
+      - name: Back-end typecheck
+        run: cd back-nest && npm run typecheck
+        env:
+          NODE_OPTIONS: "--max-old-space-size=2048"
+
+  # Job 2: Tests unitarios (rápido, sin DB)
+  unit-tests:
+    name: Tests Unitarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_THREADPOOL_SIZE: 4
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v5
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            front-react/package-lock.json
+            back-nest/package-lock.json
+
+      - name: Instalar dependencias front
+        run: cd front-react && npm ci
+
+      - name: Instalar dependencias back
+        run: cd back-nest && npm ci
+
+      - name: Front-end tests
+        run: cd front-react && npm run test -- --coverage
+        env:
+          CI: true
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          UV_THREADPOOL_SIZE: 4
+
+      - name: Back-end tests
+        run: cd back-nest && npm run test -- --coverage
+        env:
+          CI: true
+          NODE_OPTIONS: "--max-old-space-size=2048"
+
+      - name: Subir cobertura front
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-front
+          path: front-react/coverage/
+          retention-days: 7
+
+      - name: Subir cobertura back
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-back
+          path: back-nest/coverage/
+          retention-days: 7
+
+  # Job 3: Verificación de cobertura global (mínimo 80%)
+  coverage-check:
+    name: Verificar Cobertura Global ≥ 80%
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar cobertura front
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-front
+          path: front-react/coverage/
+
+      - name: Descargar cobertura back
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-back
+          path: back-nest/coverage/
+
+      - name: Calcular y verificar cobertura global ≥ 80%
+        run: |
+          echo "=== Calculando cobertura global ==="
+
+          # Leer coverage-summary.json de front
+          FRONT_SUMMARY=$(cat front-react/coverage/coverage-summary.json)
+          FRONT_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.pct')
+          FRONT_STATEMENTS=$(echo "$FRONT_SUMMARY" | jq '.total.statements.pct')
+          FRONT_BRANCHES=$(echo "$FRONT_SUMMARY" | jq '.total.branches.pct')
+          FRONT_FUNCTIONS=$(echo "$FRONT_SUMMARY" | jq '.total.functions.pct')
+          FRONT_TOTAL_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.total')
+
+          # Leer coverage-summary.json de back
+          BACK_SUMMARY=$(cat back-nest/coverage/coverage-summary.json)
+          BACK_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.pct')
+          BACK_STATEMENTS=$(echo "$BACK_SUMMARY" | jq '.total.statements.pct')
+          BACK_BRANCHES=$(echo "$BACK_SUMMARY" | jq '.total.branches.pct')
+          BACK_FUNCTIONS=$(echo "$BACK_SUMMARY" | jq '.total.functions.pct')
+          BACK_TOTAL_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.total')
+
+          echo "Front - Lines: ${FRONT_LINES}% (${FRONT_TOTAL_LINES} lines)"
+          echo "Back  - Lines: ${BACK_LINES}% (${BACK_TOTAL_LINES} lines)"
+
+          # Calcular cobertura global ponderada por líneas totales
+          TOTAL_LINES=$((FRONT_TOTAL_LINES + BACK_TOTAL_LINES))
+          GLOBAL_LINES=$(echo "scale=2; (${FRONT_LINES} * ${FRONT_TOTAL_LINES} + ${BACK_LINES} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+          GLOBAL_STATEMENTS=$(echo "scale=2; (${FRONT_STATEMENTS} * ${FRONT_TOTAL_LINES} + ${BACK_STATEMENTS} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+          GLOBAL_BRANCHES=$(echo "scale=2; (${FRONT_BRANCHES} * ${FRONT_TOTAL_LINES} + ${BACK_BRANCHES} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+          GLOBAL_FUNCTIONS=$(echo "scale=2; (${FRONT_FUNCTIONS} * ${FRONT_TOTAL_LINES} + ${BACK_FUNCTIONS} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+
+          echo ""
+          echo "=== COBERTURA GLOBAL (ponderada) ==="
+          echo "Lines:      ${GLOBAL_LINES}%"
+          echo "Statements: ${GLOBAL_STATEMENTS}%"
+          echo "Branches:   ${GLOBAL_BRANCHES}%"
+          echo "Functions:  ${GLOBAL_FUNCTIONS}%"
+          echo ""
+
+          # Verificar umbral mínimo 80%
+          THRESHOLD=80
+
+          # Usar awk para comparación float
+          CHECK_LINES=$(awk -v g="$GLOBAL_LINES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+          CHECK_STATEMENTS=$(awk -v g="$GLOBAL_STATEMENTS" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+          CHECK_BRANCHES=$(awk -v g="$GLOBAL_BRANCHES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+          CHECK_FUNCTIONS=$(awk -v g="$GLOBAL_FUNCTIONS" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+
+          if [ "$CHECK_LINES" -eq 1 ] && [ "$CHECK_STATEMENTS" -eq 1 ] && [ "$CHECK_BRANCHES" -eq 1 ] && [ "$CHECK_FUNCTIONS" -eq 1 ]; then
+            echo "✅ Cobertura global ≥ ${THRESHOLD}% - PASA"
+            exit 0
+          else
+            echo "❌ Cobertura global < ${THRESHOLD}% - FALLA"
+            echo "  Lines:      ${GLOBAL_LINES}% (requerido: ${THRESHOLD}%)"
+            echo "  Statements: ${GLOBAL_STATEMENTS}% (requerido: ${THRESHOLD}%)"
+            echo "  Branches:   ${GLOBAL_BRANCHES}% (requerido: ${THRESHOLD}%)"
+            echo "  Functions:  ${GLOBAL_FUNCTIONS}% (requerido: ${THRESHOLD}%)"
+            exit 1
+          fi
+
+  # Job 4: Tests de integración con Docker Compose (requiere DB)
+  integration-tests:
+    name: Tests de Integración (Docker)
+    runs-on: ubuntu-latest
+    needs: [lint-and-typecheck, unit-tests]
+    env:
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASS: ${{ secrets.DB_PASS }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v5
 
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Build stack completo
-        run: docker compose build
+        run: docker compose -f docker-compose.ci.yml build
 
-  # Job 2: Test de integración (verificar estado saludable)
-  integration-test:
-    name: Test integración (Docker Healthcheck)
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v4
+      - name: Levantar servicios
+        run: docker compose -f docker-compose.ci.yml up -d
 
-      - name: Crear .env desde .env.example
-        run: cp .env.example .env
-
-      - name: Levantar stack completo
-        run: docker compose up -d
-
-      - name: Esperar y verificar servicios (Healthy)
+      - name: Esperar healthchecks
         run: |
-          echo "Esperando a que los servicios estén healthy..."
-          # Esperar hasta 60 segundos
-          for i in {1..12}; do
-            # Verificamos directamente el estado de salud de los servicios con formato simple
-            STATUS=$(docker compose ps --format '{{.Health}}')
-            echo "Estado actual: $STATUS"
+          echo "Esperando a que los servicios estén healthy (máx 90s)..."
+          for i in {1..18}; do
+            STATUS=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}} {{.Health}}')
+            echo "Estado ($i/18): $STATUS"
 
-            # Si no hay contenedores en estado "starting" y todos dicen "healthy"
-            if [[ "$STATUS" != *"starting"* && "$STATUS" == *"healthy"* && ! "$STATUS" == *"unhealthy"* ]]; then
-              echo "✅ Todos los servicios están healthy"
+            # Verificar que todos estén healthy
+            if echo "$STATUS" | grep -q "unhealthy"; then
+              echo "❌ Servicio unhealthy detectado"
+              docker compose -f docker-compose.ci.yml ps
+              docker compose -f docker-compose.ci.yml logs --tail 30
+              exit 1
+            fi
+
+            if echo "$STATUS" | grep -q "starting"; then
+              echo "⏳ Servicios aún iniciando..."
+              sleep 5
+              continue
+            fi
+
+            # Si llegamos aquí, todos deberían ser healthy
+            HEALTHY_COUNT=$(echo "$STATUS" | grep -c "healthy" || true)
+            if [ "$HEALTHY_COUNT" -eq 3 ]; then
+              echo "✅ Los 3 servicios están healthy"
               exit 0
             fi
-            echo "Esperando servicios... ($i/12)"
+
             sleep 5
           done
-          echo "❌ Los servicios no alcanzaron estado healthy"
-          docker compose ps
-          docker compose logs --tail 20
+          echo "❌ Timeout: servicios no alcanzaron estado healthy"
+          docker compose -f docker-compose.ci.yml ps
+          docker compose -f docker-compose.ci.yml logs --tail 30
           exit 1
+
+      - name: Verificar conectividad Backend
+        run: |
+          echo "Verificando API backend..."
+          for i in {1..10}; do
+            if curl -f http://localhost:3000/usuarios; then
+              echo "✅ Backend respondiendo"
+              exit 0
+            fi
+            echo "Intento $i/10 - esperando backend..."
+            sleep 3
+          done
+          echo "❌ Backend no responde"
+          docker compose -f docker-compose.ci.yml logs back-nest --tail 20
+          exit 1
+
+      - name: Verificar conectividad Frontend
+        run: |
+          echo "Verificando frontend..."
+          for i in {1..10}; do
+            if curl -f http://localhost:3001/; then
+              echo "✅ Frontend respondiendo"
+              exit 0
+            fi
+            echo "Intento $i/10 - esperando frontend..."
+            sleep 3
+          done
+          echo "❌ Frontend no responde"
+          docker compose -f docker-compose.ci.yml logs front-react --tail 20
+          exit 1
+
+      - name: Tests de integración backend
+        run: |
+          echo "Ejecutando tests de integración backend..."
+          cd back-nest && npm run test:integration
 
       - name: Limpiar stack
         if: always()
-        run: docker compose down -v
+        run: docker compose -f docker-compose.ci.yml down -v
+
+  # Job 4: Build imágenes Docker (producción)
+  docker-build:
+    name: Build Imágenes Docker
+    needs: [lint-and-typecheck, unit-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v5
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build stack producción
+        run: docker compose build
+
+      - name: Verificar imágenes creadas
+        run: docker images notipoli-web*
+
+      # (Opcional) Publicar a Docker Hub en main
+      # - name: Publicar imagen
+      #   if: github.ref == 'refs/heads/main'
+      #   uses: docker/login-action@v3
+      #   with:
+      #     username: ${{ secrets.DOCKER_HUB_USERNAME }}
+      #     password: ${{ secrets.DOCKER_HUB_TOKEN }}
+      #   run: |
+      #     IMAGE_TAG=usuario/repo:${{ github.sha }}
+      #     docker tag notipoli-web:${{ github.sha }} ${IMAGE_TAG}
+      #     docker push ${IMAGE_TAG}

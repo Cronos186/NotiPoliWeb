@@ -1,0 +1,61 @@
+# Docker Compose para CI/CD - NotiPoliWeb (Optimizado para GitLab CI)
+services:
+  db:
+    image: postgres:15
+    container_name: notipoli-db-ci
+    environment:
+      # Hardcodeamos nombres para evitar errores de interpretación de variables en CI
+      POSTGRES_USER: postgres
+      POSTGRES_DB: notipolibd
+      POSTGRES_PASSWORD: "${DB_PASS:-password}"
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notipolibd"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  back-nest:
+    build:
+      context: ./back-nest
+      dockerfile: Dockerfile
+    container_name: notipoli-back-ci
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_NAME: notipolibd
+      DB_PASS: "${DB_PASS:-password}"
+      PORT: 3000
+      NODE_ENV: test
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/usuarios"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  front-react:
+    build:
+      context: ./front-react
+      dockerfile: Dockerfile
+    container_name: notipoli-front-ci
+    ports:
+      - "3001:80"
+    environment:
+      REACT_APP_API_URL: http://back-nest:3000
+    depends_on:
+      back-nest:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:80/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

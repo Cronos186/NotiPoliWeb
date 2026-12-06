@@ -1,0 +1,108 @@
+pipeline {
+    agent any
+
+    environment {
+        DB_USER = 'user'
+        DB_PASS = 'password'
+        DB_NAME = 'notipolibd'
+        NODE_ENV = 'test'
+        NODE_OPTIONS = '--max-old-space-size=2048'
+        UV_THREADPOOL_SIZE = '4'
+    }
+
+    stages {
+        stage('lint-and-typecheck') {
+            steps {
+                echo '=== Job: lint-and-typecheck ==='
+                sh '''
+                    cd front-react && npm ci && npm run typecheck
+                    cd ../back-nest && npm ci && npm run typecheck
+                '''
+            }
+        }
+
+        stage('unit-tests') {
+            steps {
+                echo '=== Job: unit-tests ==='
+                sh '''
+                    cd front-react && npm ci && CI=true npm run test -- --coverage
+                    cd ../back-nest && npm ci && CI=true npm run test -- --coverage
+                '''
+            }
+        }
+
+        stage('coverage-check') {
+            steps {
+                echo '=== Job: coverage-check (≥ 80%) ==='
+                sh '''
+                    echo "=== Calculando cobertura global ponderada ==="
+                    FRONT_SUMMARY=$(cat front-react/coverage/coverage-summary.json)
+                    FRONT_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.pct')
+                    FRONT_TOTAL_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.total')
+
+                    BACK_SUMMARY=$(cat back-nest/coverage/coverage-summary.json)
+                    BACK_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.pct')
+                    BACK_TOTAL_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.total')
+
+                    echo "Front - Lines: ${FRONT_LINES}% (${FRONT_TOTAL_LINES} lines)"
+                    echo "Back  - Lines: ${BACK_LINES}% (${BACK_TOTAL_LINES} lines)"
+
+                    TOTAL_LINES=$((FRONT_TOTAL_LINES + BACK_TOTAL_LINES))
+                    GLOBAL_LINES=$(echo "scale=2; (${FRONT_LINES} * ${FRONT_TOTAL_LINES} + ${BACK_LINES} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+
+                    echo "Cobertura Global Lines: ${GLOBAL_LINES}%"
+                    THRESHOLD=80
+
+                    CHECK=$(awk -v g="$GLOBAL_LINES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+                    if [ "$CHECK" -eq 1 ]; then
+                        echo "✅ Cobertura global ≥ ${THRESHOLD}% - PASA"
+                        exit 0
+                    else
+                        echo "❌ Cobertura global < ${THRESHOLD}% - FALLA"
+                        exit 1
+                    fi
+                '''
+            }
+        }
+
+        stage('integration-tests') {
+            steps {
+                echo '=== Job: integration-tests (Docker Compose) ==='
+                sh '''
+                    docker compose -f docker-compose.ci.yml build
+                    docker compose -f docker-compose.ci.yml up -d
+
+                    echo "Esperando a que los servicios estén healthy..."
+                    sleep 30
+                    docker compose -f docker-compose.ci.yml ps
+
+                    docker exec notipoli-back-ci npm run test:integration
+                '''
+            }
+            post {
+                always {
+                    sh 'docker compose -f docker-compose.ci.yml down -v || true'
+                }
+            }
+        }
+
+        stage('docker-build') {
+            steps {
+                echo '=== Job: docker-build (Producción) ==='
+                sh '''
+                    docker compose build
+                    docker images | grep notipoli-web || true
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '✅ Jenkins CI: Pipeline completado exitosamente!'
+        }
+        failure {
+            echo '❌ Jenkins CI: El pipeline ha fallado.'
+        }
+    }
+}
