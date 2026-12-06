@@ -1,5 +1,5 @@
 # start-jenkins.ps1
-# Script para iniciar Jenkins moderno (LTS con Java 17)
+# Script para iniciar Jenkins moderno (LTS con Java 21)
 
 $ErrorActionPreference = "Stop"
 
@@ -23,15 +23,24 @@ if ((docker ps -a --filter "name=jenkins-notipoli" -q)) {
     docker rm jenkins-notipoli | Out-Null
 }
 
-# 3. Lanzar Jenkins moderno (LTS con Java 17 oficial y actualizado)
-Write-Host "Iniciando Jenkins (jenkins/jenkins:lts-jdk17)..." -ForegroundColor Gray
+# 3. Lanzar Jenkins moderno (jenkins/jenkins:lts-jdk21)
+Write-Host "Iniciando contenedor Jenkins (jenkins/jenkins:lts-jdk21)..." -ForegroundColor Gray
 docker run -d `
   --name jenkins-notipoli `
   -p 8080:8080 `
   -p 50000:50000 `
   -v jenkins_home:/var/jenkins_home `
   -v /var/run/docker.sock:/var/run/docker.sock `
-  jenkins/jenkins:lts-jdk17
+  jenkins/jenkins:lts-jdk21
+
+# Esperar un momento a que el contenedor inicie
+Start-Sleep -Seconds 5
+
+# Instalar docker-cli y dar permisos al socket dentro del contenedor
+Write-Host "Configurando Docker CLI y permisos dentro de Jenkins..." -ForegroundColor Gray
+docker exec -u root jenkins-notipoli sh -c "apt-get update && apt-get install -y curl && curl -fsSL https://get.docker.com | sh && chmod 666 /var/run/docker.sock"
+
+Write-Host "[OK] Jenkins configurado y listo." -ForegroundColor Green
 
 # 4. Esperar de forma inteligente a que Jenkins genere la contrasena y este listo
 Write-Host "Esperando a que Jenkins genere la contrasena inicial..." -ForegroundColor Gray
@@ -41,7 +50,7 @@ $passwordFound = $false
 $password = ""
 
 while ($attempts -lt $maxAttempts) {
-    Start-Sleep -Seconds 5
+    Start-Sleep -Seconds 3
     $attempts++
 
     # Ejecutamos a traves de sh -c para evitar el error de RemoteException de PS

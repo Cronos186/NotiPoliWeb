@@ -6,41 +6,85 @@ pipeline {
         DB_PASS = 'password'
         DB_NAME = 'notipolibd'
         NODE_ENV = 'test'
-        IMAGE_NAME = 'notipoli-web'
+        NODE_OPTIONS = '--max-old-space-size=2048'
+        UV_THREADPOOL_SIZE = '4'
     }
 
     stages {
         stage('1. Lint y Typecheck') {
             steps {
-                echo '=== EJECUTANDO: Lint y Typecheck ==='
+                echo '=== Job: lint-and-typecheck ==='
                 sh '''
-                    docker compose -f docker-compose.ci.yml run --rm front-react npm ci
-                    docker compose -f docker-compose.ci.yml run --rm front-react npm run typecheck
-                    docker compose -f docker-compose.ci.yml run --rm back-nest npm ci
-                    docker compose -f docker-compose.ci.yml run --rm back-nest npm run typecheck
+                    cd front-react && npm ci && npm run typecheck
+                    cd ../back-nest && npm ci && npm run typecheck
                 '''
             }
         }
 
         stage('2. Tests Unitarios') {
             steps {
-                echo '=== EJECUTANDO: Tests Unitarios y Cobertura ==='
+                echo '=== Job: unit-tests ==='
                 sh '''
-                    docker compose -f docker-compose.ci.yml run --rm front-react npm run test -- --coverage
-                    docker compose -f docker-compose.ci.yml run --rm back-nest npm run test -- --coverage
+                    cd front-react && npm ci && CI=true npm run test -- --coverage
+                    cd ../back-nest && npm ci && CI=true npm run test -- --coverage
                 '''
             }
         }
 
-        stage('3. Tests de Integración (Docker)') {
+        stage('3. Verificación de Cobertura Global ≥ 80%') {
             steps {
-                echo '=== EJECUTANDO: Integración con Docker Compose ==='
+                echo '=== Job: coverage-check ==='
                 sh '''
+                    # Asegurar herramientas jq y bc
+                    apt-get update -qq && apt-get install -y -qq jq bc > /dev/null 2>&1 || true
+
+                    echo "=== Calculando cobertura global ponderada ==="
+                    FRONT_SUMMARY=$(cat front-react/coverage/coverage-summary.json)
+                    FRONT_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.pct')
+                    FRONT_TOTAL_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.total')
+
+                    BACK_SUMMARY=$(cat back-nest/coverage/coverage-summary.json)
+                    BACK_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.pct')
+                    BACK_TOTAL_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.total')
+
+                    echo "Front - Lines: ${FRONT_LINES}% (${FRONT_TOTAL_LINES} lines)"
+                    echo "Back  - Lines: ${BACK_LINES}% (${BACK_TOTAL_LINES} lines)"
+
+                    TOTAL_LINES=$((FRONT_TOTAL_LINES + BACK_TOTAL_LINES))
+                    GLOBAL_LINES=$(echo "scale=2; (${FRONT_LINES} * ${FRONT_TOTAL_LINES} + ${BACK_LINES} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+
+                    echo "Cobertura Global Lines: ${GLOBAL_LINES}%"
+                    THRESHOLD=80
+
+                    CHECK=$(awk -v g="$GLOBAL_LINES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+                    if [ "$CHECK" -eq 1 ]; then
+                        echo "✅ Cobertura global ≥ ${THRESHOLD}% - PASA"
+                        exit 0
+                    else
+                        echo "❌ Cobertura global < ${THRESHOLD}% - FALLA"
+                        exit 1
+                    fi
+                '''
+            }
+        }
+
+        stage('4. Tests de Integración y Build Docker') {
+            steps {
+                echo '=== Job: integration-tests & docker-build ==='
+                sh '''
+                    # Levantar stack con compose
                     docker compose -f docker-compose.ci.yml build
                     docker compose -f docker-compose.ci.yml up -d
+
+                    echo "Esperando a que los servicios estén healthy..."
                     sleep 30
                     docker compose -f docker-compose.ci.yml ps
+
+                    # Pruebas de integración del backend
                     docker exec notipoli-back-ci npm run test:integration
+
+                    # Build de producción final
+                    docker compose build
                 '''
             }
             post {
@@ -49,21 +93,11 @@ pipeline {
                 }
             }
         }
-
-        stage('4. Build Imágenes Docker') {
-            steps {
-                echo '=== EJECUTANDO: Build de Producción ==='
-                sh '''
-                    docker compose build
-                    docker images | grep notipoli-web || true
-                '''
-            }
-        }
     }
 
     post {
         success {
-            echo '✅ Jenkins CI: Pipeline completado con éxito!'
+            echo '✅ Jenkins CI: Pipeline completado exitosamente!'
         }
         failure {
             echo '❌ Jenkins CI: El pipeline ha fallado.'
