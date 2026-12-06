@@ -11,7 +11,7 @@ pipeline {
     }
 
     stages {
-        stage('1. Lint y Typecheck') {
+        stage('lint-and-typecheck') {
             steps {
                 echo '=== Job: lint-and-typecheck ==='
                 sh '''
@@ -21,7 +21,7 @@ pipeline {
             }
         }
 
-        stage('2. Tests Unitarios') {
+        stage('unit-tests') {
             steps {
                 echo '=== Job: unit-tests ==='
                 sh '''
@@ -31,13 +31,10 @@ pipeline {
             }
         }
 
-        stage('3. Verificación de Cobertura Global ≥ 80%') {
+        stage('coverage-check') {
             steps {
-                echo '=== Job: coverage-check ==='
+                echo '=== Job: coverage-check (≥ 80%) ==='
                 sh '''
-                    # Asegurar herramientas jq y bc
-                    apt-get update -qq && apt-get install -y -qq jq bc > /dev/null 2>&1 || true
-
                     echo "=== Calculando cobertura global ponderada ==="
                     FRONT_SUMMARY=$(cat front-react/coverage/coverage-summary.json)
                     FRONT_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.pct')
@@ -68,11 +65,10 @@ pipeline {
             }
         }
 
-        stage('4. Tests de Integración y Build Docker') {
+        stage('integration-tests') {
             steps {
-                echo '=== Job: integration-tests & docker-build ==='
+                echo '=== Job: integration-tests (Docker Compose) ==='
                 sh '''
-                    # Levantar stack con compose
                     docker compose -f docker-compose.ci.yml build
                     docker compose -f docker-compose.ci.yml up -d
 
@@ -80,17 +76,23 @@ pipeline {
                     sleep 30
                     docker compose -f docker-compose.ci.yml ps
 
-                    # Pruebas de integración del backend
                     docker exec notipoli-back-ci npm run test:integration
-
-                    # Build de producción final
-                    docker compose build
                 '''
             }
             post {
                 always {
                     sh 'docker compose -f docker-compose.ci.yml down -v || true'
                 }
+            }
+        }
+
+        stage('docker-build') {
+            steps {
+                echo '=== Job: docker-build (Producción) ==='
+                sh '''
+                    docker compose build
+                    docker images | grep notipoli-web || true
+                '''
             }
         }
     }

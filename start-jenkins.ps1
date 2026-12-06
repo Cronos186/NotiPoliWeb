@@ -1,5 +1,5 @@
 # start-jenkins.ps1
-# Script para iniciar Jenkins moderno (LTS con Java 21)
+# Script para iniciar Jenkins moderno (LTS con Java 21) + Docker + Node.js + jq + bc
 
 $ErrorActionPreference = "Stop"
 
@@ -36,9 +36,9 @@ docker run -d `
 # Esperar un momento a que el contenedor inicie
 Start-Sleep -Seconds 5
 
-# Instalar docker-cli y dar permisos al socket dentro del contenedor
-Write-Host "Configurando Docker CLI y permisos dentro de Jenkins..." -ForegroundColor Gray
-docker exec -u root jenkins-notipoli sh -c "apt-get update && apt-get install -y curl && curl -fsSL https://get.docker.com | sh && chmod 666 /var/run/docker.sock"
+# Instalar docker-cli, Node.js, jq, bc y dar permisos al socket dentro del contenedor
+Write-Host "Configurando Docker CLI, Node.js, jq, bc y permisos dentro de Jenkins..." -ForegroundColor Gray
+docker exec -u root jenkins-notipoli sh -c "apt-get update && apt-get install -y curl jq bc && curl -fsSL https://get.docker.com | sh && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs && chmod 666 /var/run/docker.sock"
 
 Write-Host "[OK] Jenkins configurado y listo." -ForegroundColor Green
 
