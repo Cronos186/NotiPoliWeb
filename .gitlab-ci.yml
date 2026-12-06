@@ -10,7 +10,7 @@ variables:
   DB_USER: "user"
   DB_PASS: "password"
   DB_NAME: "notipolibd"
-  NODE_VERSION: "22"
+  NODE_VERSION: "24"
   NODE_OPTIONS: "--max-old-space-size=2048"
   UV_THREADPOOL_SIZE: "4"
   # Docker-in-Docker
@@ -36,7 +36,7 @@ variables:
 # ===========================================================================
 lint-and-typecheck:
   stage: validate
-  image: node:22
+  image: node:24
   <<: *node_cache
   script:
     - cd front-react && npm ci
@@ -52,7 +52,7 @@ lint-and-typecheck:
 # ===========================================================================
 unit-tests:
   stage: test
-  image: node:22
+  image: node:24
   <<: *node_cache
   timeout: 10 minutes
   script:
@@ -78,10 +78,10 @@ unit-tests:
 
 coverage-check:
   stage: test
-  image: node:22   # node:22 ya incluye jq y bc? -> jq no, bc tampoco. Usamos imagen con ambos
+  image: node:24   # node:24 ya incluye jq y bc? -> jq no, bc tampoco. Usamos imagen con ambos
   needs: ["unit-tests"]
   script:
-    # Aseguramos herramientas (node:22 = Debian slim, puede faltar jq/bc)
+    # Aseguramos herramientas (node:24 = Debian slim, puede faltar jq/bc)
     - apt-get update -qq && apt-get install -y -qq jq bc > /dev/null
     - |
       echo "=== Calculando cobertura global ==="
