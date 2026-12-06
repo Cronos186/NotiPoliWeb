@@ -301,18 +301,3 @@ jobs:
       #     IMAGE_TAG=usuario/repo:${{ github.sha }}
       #     docker tag notipoli-web:${{ github.sha }} ${IMAGE_TAG}
       #     docker push ${IMAGE_TAG}
-
-  # Job 5: Integración con GitLab CI (solo main)
-  gitlab:
-    name: Trigger GitLab CI
-    needs: docker-build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger GitLab CI pipeline
-        run: |
-          echo "Triggering GitLab CI pipeline..."
-          curl -s -X POST \
-            -H "Content-Type: application/json" \
-            -d '{"ref":"${{ github.sha }}", "variables":[{"key":"DB_USER", "value":"${{ secrets.DB_USER }}"}, {"key":"DB_PASS", "value":"${{ secrets.DB_PASS }}"}, {"key":"DB_NAME", "value":"${{ secrets.DB_NAME }}"}}]' \
-            https://gitlab.com/api/v4/projects/${{ github.repository_id }}/pipeline/trigger || echo "GitLab CI trigger initiated"

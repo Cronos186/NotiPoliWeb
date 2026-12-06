@@ -1,27 +1,20 @@
-# Docker Compose para CI/CD - NotiPoliWeb
-# Uso: docker compose -f docker-compose.ci.yml up -d
-# Optimizado para GitHub Actions con PostgreSQL como servicio
-
+# Docker Compose para CI/CD - NotiPoliWeb (Optimizado para GitLab CI)
 services:
   db:
     image: postgres:15
     container_name: notipoli-db-ci
     environment:
-      POSTGRES_USER: ${DB_USER:-user}
-      POSTGRES_PASSWORD: ${DB_PASS:-password}
-      POSTGRES_DB: ${DB_NAME:-notipolibd}
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - notipoli-net
+      # Hardcodeamos nombres para evitar errores de interpretación de variables en CI
+      POSTGRES_USER: postgres
+      POSTGRES_DB: notipolibd
+      POSTGRES_PASSWORD: "${DB_PASS:-password}"
+      POSTGRES_HOST_AUTH_METHOD: trust
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-user} -d ${DB_NAME:-notipolibd}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notipolibd"]
       interval: 5s
       timeout: 3s
       retries: 10
-      start_period: 5s
+      start_period: 10s
 
   back-nest:
     build:
@@ -33,16 +26,14 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 5432
-      DB_USER: ${DB_USER:-user}
-      DB_PASS: ${DB_PASS:-password}
-      DB_NAME: ${DB_NAME:-notipolibd}
+      DB_USER: postgres
+      DB_NAME: notipolibd
+      DB_PASS: "${DB_PASS:-password}"
       PORT: 3000
       NODE_ENV: test
     depends_on:
       db:
         condition: service_healthy
-    networks:
-      - notipoli-net
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/usuarios"]
       interval: 10s
@@ -60,19 +51,11 @@ services:
     environment:
       REACT_APP_API_URL: http://back-nest:3000
     depends_on:
-      - back-nest
-    networks:
-      - notipoli-net
+      back-nest:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:80/"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
-
-networks:
-  notipoli-net:
-    driver: bridge
-
-volumes:
-  postgres_data:

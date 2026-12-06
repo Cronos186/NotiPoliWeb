@@ -1,81 +1,274 @@
-# GitLab CI Pipeline - NotiPoliWeb
-
+# .gitlab-ci.yml
 stages:
-  - lint_and_typecheck
-  - unit_tests
-  - coverage_check
-  - docker_build
+  - validate      # lint + typecheck
+  - test          # unit tests + coverage check
+  - integration   # docker compose integration
+  - build         # docker build
 
 variables:
-  DB_USER: "${DB_USER:-user}"
-  DB_PASS: "${DB_PASS:-password}"
-  DB_NAME: "${DB_NAME:-notipolibd}"
-  NODE_ENV: "test"
-  REGISTRY: "ghcr.io"
-  IMAGE_NAME: "$CI_REGISTRY_IMAGE"
+  # Variables por defecto (sobrescritas por variables CI/CD de GitLab)
+  DB_USER: "user"
+  DB_PASS: "password"
+  DB_NAME: "notipolibd"
+  NODE_VERSION: "20"
+  NODE_OPTIONS: "--max-old-space-size=2048"
+  UV_THREADPOOL_SIZE: "4"
+  # Docker-in-Docker
+  DOCKER_HOST: "tcp://docker:2375"
+  DOCKER_TLS_CERTDIR: ""
+  DOCKER_DRIVER: overlay2
 
-# 1. LINT Y TYPECHECK
-lint_and_typecheck:
-  stage: lint_and_typecheck
-  image: node:20
-  script:
-    - cd front-react && npm ci && npm run typecheck
-    - cd ../back-nest && npm ci && npm run typecheck
+# ---------------------------------------------------------------------------
+# Cache reutilizable para node_modules (front y back por separado)
+# ---------------------------------------------------------------------------
+.node_cache_template: &node_cache
+  cache:
+    key:
+      files:
+        - front-react/package-lock.json
+        - back-nest/package-lock.json
+    paths:
+      - front-react/node_modules/
+      - back-nest/node_modules/
 
-# 2. TEST UNITARIOS
-unit_tests:
-  stage: unit_tests
+# ===========================================================================
+# STAGE: validate
+# ===========================================================================
+lint-and-typecheck:
+  stage: validate
   image: node:20
-  services:
-    - name: postgres:15
-      alias: db
-  environment:
-    POSTGRES_USER: "$DB_USER"
-    POSTGRES_PASSWORD: "$DB_PASS"
-    POSTGRES_DB: "$DB_NAME"
+  <<: *node_cache
   script:
     - cd front-react && npm ci
-    - cd ../back-nest && npm ci && npm run test -- --coverage
+    - cd ../back-nest && npm ci
+    - cd ../front-react && npm run typecheck
+    - cd ../back-nest && npm run typecheck
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "arquitectura-3-contenedores")'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
-# 3. COBERTURA
-coverage_check:
-  stage: coverage_check
-  needs:
-    - unit_tests
+# ===========================================================================
+# STAGE: test
+# ===========================================================================
+unit-tests:
+  stage: test
+  image: node:20
+  <<: *node_cache
+  timeout: 10 minutes
   script:
-    - FRONT_LINES=$(cat front-react/coverage/coverage-summary.json | jq -r '.total.lines.pct // 0')
-    - BACK_LINES=$(cat back-nest/coverage/coverage-report.json | jq -r '.total.lines.pct // 0')
-    - echo "Front: $FRONT_LINES%, Back: $BACK_LINES%"
-    - TOTAL=$((FRONT_LINES + BACK_LINES))
-    - if [ "$TOTAL" -gt 0 ]; then
-      - GLOBAL=$(echo "scale=2; ($FRONT_LINES + $BACK_LINES) / 2" | bc)
-    - else
-      - GLOBAL=0
-    - fi
-    - echo "Cobertura global: $GLOBAL%"
-    - THRESHOLD=80
-    - awk -v g="$GLOBAL" -v t="$THRESHOLD" 'BEGIN {exit (g >= t) ? 0 : 1}'
-    - if [ $? -eq 0 ]; then
-      - echo "✅ Cobertura global ≥ 80% - PASA"
-    - else
-      - echo "❌ Cobertura global < 80% - FALLA"
-      - exit 1
-    - fi
+    - cd front-react && npm ci
+    - cd ../back-nest && npm ci
+    - cd ../front-react && CI=true npm run test -- --coverage
+    - cd ../back-nest && CI=true npm run test -- --coverage
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - front-react/coverage/
+      - back-nest/coverage/
+    reports:
+      # GitLab puede mostrar la cobertura en MR si tienes Cobertura/JSON reporters
+      # Descomenta si tus tests generan este formato:
+      # coverage_report:
+      #   coverage_format: cobertura
+      #   path: back-nest/coverage/cobertura-coverage.xml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "arquitectura-3-contenedores")'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
-# 4. BUILD DOCKER
-docker_build:
-  stage: docker_build
-  image: docker:20.10.23
+coverage-check:
+  stage: test
+  image: node:20   # node:20 ya incluye jq y bc? -> jq no, bc tampoco. Usamos imagen con ambos
+  needs: ["unit-tests"]
+  script:
+    # Aseguramos herramientas (node:20 = Debian slim, puede faltar jq/bc)
+    - apt-get update -qq && apt-get install -y -qq jq bc > /dev/null
+    - |
+      echo "=== Calculando cobertura global ==="
+
+      FRONT_SUMMARY=$(cat front-react/coverage/coverage-summary.json)
+      FRONT_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.pct')
+      FRONT_STATEMENTS=$(echo "$FRONT_SUMMARY" | jq '.total.statements.pct')
+      FRONT_BRANCHES=$(echo "$FRONT_SUMMARY" | jq '.total.branches.pct')
+      FRONT_FUNCTIONS=$(echo "$FRONT_SUMMARY" | jq '.total.functions.pct')
+      FRONT_TOTAL_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.total')
+
+      BACK_SUMMARY=$(cat back-nest/coverage/coverage-summary.json)
+      BACK_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.pct')
+      BACK_STATEMENTS=$(echo "$BACK_SUMMARY" | jq '.total.statements.pct')
+      BACK_BRANCHES=$(echo "$BACK_SUMMARY" | jq '.total.branches.pct')
+      BACK_FUNCTIONS=$(echo "$BACK_SUMMARY" | jq '.total.functions.pct')
+      BACK_TOTAL_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.total')
+
+      echo "Front - Lines: ${FRONT_LINES}% (${FRONT_TOTAL_LINES} lines)"
+      echo "Back  - Lines: ${BACK_LINES}% (${BACK_TOTAL_LINES} lines)"
+
+      TOTAL_LINES=$((FRONT_TOTAL_LINES + BACK_TOTAL_LINES))
+      GLOBAL_LINES=$(echo "scale=2; (${FRONT_LINES} * ${FRONT_TOTAL_LINES} + ${BACK_LINES} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+      GLOBAL_STATEMENTS=$(echo "scale=2; (${FRONT_STATEMENTS} * ${FRONT_TOTAL_LINES} + ${BACK_STATEMENTS} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+      GLOBAL_BRANCHES=$(echo "scale=2; (${FRONT_BRANCHES} * ${FRONT_TOTAL_LINES} + ${BACK_BRANCHES} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+      GLOBAL_FUNCTIONS=$(echo "scale=2; (${FRONT_FUNCTIONS} * ${FRONT_TOTAL_LINES} + ${BACK_FUNCTIONS} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
+
+      echo ""
+      echo "=== COBERTURA GLOBAL (ponderada) ==="
+      echo "Lines:      ${GLOBAL_LINES}%"
+      echo "Statements: ${GLOBAL_STATEMENTS}%"
+      echo "Branches:   ${GLOBAL_BRANCHES}%"
+      echo "Functions:  ${GLOBAL_FUNCTIONS}%"
+      echo ""
+
+      THRESHOLD=80
+
+      CHECK_LINES=$(awk -v g="$GLOBAL_LINES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+      CHECK_STATEMENTS=$(awk -v g="$GLOBAL_STATEMENTS" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+      CHECK_BRANCHES=$(awk -v g="$GLOBAL_BRANCHES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+      CHECK_FUNCTIONS=$(awk -v g="$GLOBAL_FUNCTIONS" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
+
+      if [ "$CHECK_LINES" -eq 1 ] && [ "$CHECK_STATEMENTS" -eq 1 ] && [ "$CHECK_BRANCHES" -eq 1 ] && [ "$CHECK_FUNCTIONS" -eq 1 ]; then
+        echo "✅ Cobertura global ≥ ${THRESHOLD}% - PASA"
+        exit 0
+      else
+        echo "❌ Cobertura global < ${THRESHOLD}% - FALLA"
+        echo "  Lines:      ${GLOBAL_LINES}% (requerido: ${THRESHOLD}%)"
+        echo "  Statements: ${GLOBAL_STATEMENTS}% (requerido: ${THRESHOLD}%)"
+        echo "  Branches:   ${GLOBAL_BRANCHES}% (requerido: ${THRESHOLD}%)"
+        echo "  Functions:  ${GLOBAL_FUNCTIONS}% (requerido: ${THRESHOLD}%)"
+        exit 1
+      fi
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "arquitectura-3-contenedores")'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# ===========================================================================
+# STAGE: integration
+# ===========================================================================
+integration-tests:
+  stage: integration
+  image: docker:27
   services:
-    - name: docker:20.10.23-dind
+    - name: docker:27-dind
       alias: docker
+  needs: ["lint-and-typecheck", "unit-tests"]
+  variables:
+    # Sobrescribir con variables CI/CD de GitLab (Settings > CI/CD > Variables)
+    DB_USER: "$DB_USER"
+    DB_PASS: "$DB_PASS"
+    DB_NAME: "$DB_NAME"
+  before_script:
+    - apk add --no-cache curl bash
+    - docker info
   script:
-    - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u "$CI_REGISTRY_USER" --password-stdin
+    - echo "== Build stack completo =="
     - docker compose -f docker-compose.ci.yml build
-    - docker tag notipoli-web-front-react:latest $IMAGE_NAME:latest
-    - docker tag notipoli-web-back-nest:latest $IMAGE_NAME:latest
-    - docker push $IMAGE_NAME:latest
-    - echo "✅ Imagen publicada a GHCR"
-  only:
-    - main
-    - arquitectura-3-contenedores
+
+    - echo "== Levantar servicios =="
+    - docker compose -f docker-compose.ci.yml up -d || { docker compose -f docker-compose.ci.yml logs db; exit 1; }
+
+    - echo "== Esperar healthchecks (máx 90s) =="
+    - |
+      for i in $(seq 1 18); do
+        STATUS=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}} {{.Health}}')
+        echo "Estado ($i/18): $STATUS"
+
+        if echo "$STATUS" | grep -q "unhealthy"; then
+          echo "❌ Servicio unhealthy detectado. Logs de la DB:"
+          docker compose -f docker-compose.ci.yml logs db
+          echo "Logs del Backend:"
+          docker compose -f docker-compose.ci.yml logs back-nest
+          exit 1
+        fi
+
+        if echo "$STATUS" | grep -q "starting"; then
+          echo "⏳ Servicios aún iniciando..."
+          sleep 5
+          continue
+        fi
+
+        HEALTHY_COUNT=$(echo "$STATUS" | grep -c "healthy" || true)
+        if [ "$HEALTHY_COUNT" -eq 3 ]; then
+          echo "✅ Los 3 servicios están healthy"
+          break
+        fi
+
+        sleep 5
+      done
+
+      if [ "${HEALTHY_COUNT:-0}" -ne 3 ]; then
+        echo "❌ Timeout: servicios no alcanzaron estado healthy"
+        docker compose -f docker-compose.ci.yml ps
+        docker compose -f docker-compose.ci.yml logs --tail 30
+        exit 1
+      fi
+
+    - echo "== Verificar conectividad Backend =="
+    - |
+      for i in $(seq 1 10); do
+        if curl -f http://docker:3000/usuarios; then
+          echo "✅ Backend respondiendo"
+          break
+        fi
+        echo "Intento $i/10 - esperando backend..."
+        sleep 3
+      done
+      curl -f http://docker:3000/usuarios || { docker compose -f docker-compose.ci.yml logs back-nest --tail 20; exit 1; }
+
+    - echo "== Verificar conectividad Frontend =="
+    - |
+      for i in $(seq 1 10); do
+        if curl -f http://docker:3001/; then
+          echo "✅ Frontend respondiendo"
+          break
+        fi
+        echo "Intento $i/10 - esperando frontend..."
+        sleep 3
+      done
+      curl -f http://docker:3001/ || { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
+
+    - echo "== Tests de integración backend =="
+    - docker exec notipoli-back-ci npm run test:integration
+  after_script:
+    - docker compose -f docker-compose.ci.yml down -v || true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "arquitectura-3-contenedores")'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# ===========================================================================
+# STAGE: build
+# ===========================================================================
+docker-build:
+  stage: build
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      alias: docker
+  needs: ["lint-and-typecheck", "unit-tests"]
+  before_script:
+    - docker info
+  script:
+    - echo "== Build stack producción =="
+    - docker compose build
+    - echo "== Verificar imágenes =="
+    - docker images | grep notipoli-web || true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "arquitectura-3-contenedores")'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# ---------------------------------------------------------------------------
+# (Opcional) Publicar a Docker Hub en master
+# ---------------------------------------------------------------------------
+# publish-docker:
+#   stage: build
+#   image: docker:27
+#   services:
+#     - name: docker:27-dind
+#       alias: docker
+#   needs: ["docker-build"]
+#   before_script:
+#     - echo "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USERNAME" --password-stdin
+#   script:
+#     - docker compose build
+#     - IMAGE_TAG="$DOCKER_HUB_USERNAME/notipoli-web:$CI_COMMIT_SHA"
+#     - docker tag notipoli-web:$CI_COMMIT_SHA "$IMAGE_TAG"
+#     - docker push "$IMAGE_TAG"
+#   rules:
+#     - if: '$CI_COMMIT_BRANCH == "master"'
