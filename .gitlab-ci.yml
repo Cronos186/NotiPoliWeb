@@ -37,7 +37,7 @@ variables:
 # STAGE: validate
 # ===========================================================================
 lint-and-typecheck:
-  stage: validate
+  stage: test
   image: node:24
   <<: *node_cache
   script:
@@ -56,6 +56,7 @@ unit-tests:
   stage: test
   image: node:24
   <<: *node_cache
+  needs: []                        # arranca sin esperar a lint
   timeout: 10 minutes
   script:
     - cd front-react && npm ci
