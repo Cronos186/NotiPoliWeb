@@ -105,17 +105,18 @@ pipeline {
                     echo "=== Smoke Test Backend ==="
                     docker exec notipoli-back-ci npm run test:smoke
                     echo "=== Smoke Test Frontend ==="
-                    # Frontend runs nginx (no npm), so run smoke test from host on mapped port 3001
-                    # Wait for frontend to be ready with retries
+                    # Frontend runs nginx (no npm), so run smoke test from host
+                    # From Jenkins container, use host.docker.internal to reach host's port 3001
+                    # This works on Docker Desktop and Docker Engine 20.10+
                     for i in 1 2 3 4 5 6 7 8 9 10; do
-                        if curl -f -s http://localhost:3001/ > /dev/null; then
-                            echo "Frontend is ready"
+                        if curl -f -s http://host.docker.internal:3001/ > /dev/null 2>&1; then
+                            echo "Frontend is ready at host.docker.internal:3001"
                             break
                         fi
                         echo "Waiting for frontend... attempt $i/10"
                         sleep 5
                     done
-                    curl -f http://localhost:3001/ && curl -f http://localhost:3001/noticias && curl -f http://localhost:3001/login && curl -f http://localhost:3001/contacto && curl -f http://localhost:3001/acerca-de && echo 'Frontend routes OK'
+                    curl -f http://host.docker.internal:3001/ && curl -f http://host.docker.internal:3001/noticias && curl -f http://host.docker.internal:3001/login && curl -f http://host.docker.internal:3001/contacto && curl -f http://host.docker.internal:3001/acerca-de && echo 'Frontend routes OK'
                 '''
             }
             post {
