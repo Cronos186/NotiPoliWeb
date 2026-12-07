@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:smoke": "echo 'Frontend smoke test' && curl -f http://localhost:3001/ && curl -f http://localhost:3001/noticias && curl -f http://localhost:3001/login && curl -f http://localhost:3001/contacto && curl -f http://localhost:3001/acerca-de && echo 'Frontend routes OK'",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
   },

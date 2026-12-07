@@ -86,6 +86,27 @@ pipeline {
             }
         }
 
+        stage('smoke-tests') {
+            steps {
+                echo '=== Job: smoke-tests (Validación post-integración) ==='
+                sh '''
+                    docker compose -f docker-compose.ci.yml up -d
+                    echo "Esperando a que los servicios estén healthy..."
+                    sleep 30
+                    docker compose -f docker-compose.ci.yml ps
+                    echo "=== Smoke Test Backend ==="
+                    docker exec notipoli-back-ci npm run test:smoke
+                    echo "=== Smoke Test Frontend ==="
+                    docker exec notipoli-front-ci npm run test:smoke
+                '''
+            }
+            post {
+                always {
+                    sh 'docker compose -f docker-compose.ci.yml down -v || true'
+                }
+            }
+        }
+
         stage('docker-build') {
             steps {
                 echo '=== Job: docker-build (Producción) ==='

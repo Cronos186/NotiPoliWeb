@@ -7,7 +7,8 @@
     "test:watch": "jest --config jest.config.js --watch",
     "test:coverage": "jest --config jest.config.js --coverage",
     "typecheck": "tsc --noEmit",
-    "test:integration": "echo 'Running integration tests for back-nest' && curl -f http://localhost:3000/usuarios || echo 'Backend integration test - verify service is running'"
+    "test:integration": "echo 'Running integration tests for back-nest' && curl -f http://localhost:3000/usuarios || echo 'Backend integration test - verify service is running'",
+    "test:smoke": "echo 'Backend smoke test' && curl -f http://localhost:3000/usuarios && echo 'Backend OK'"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",

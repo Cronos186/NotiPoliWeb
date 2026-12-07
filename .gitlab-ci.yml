@@ -226,6 +226,9 @@ integration-tests:
 
     - echo "== Tests de integración backend =="
     - docker exec notipoli-back-ci npm run test:integration
+
+    - echo "== Tests de Smoke =="
+    - docker exec notipoli-back-ci npm run test:smoke
   after_script:
     - docker compose -f docker-compose.ci.yml down -v || true
   rules:
