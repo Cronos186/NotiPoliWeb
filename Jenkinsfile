@@ -68,16 +68,24 @@ pipeline {
         stage('integration-tests') {
             steps {
                 echo '=== Job: integration-tests (Docker Compose) ==='
-                sh '''
-                    docker compose -f docker-compose.ci.yml build
-                    docker compose -f docker-compose.ci.yml up -d
+                // Inyectamos los secretos desde el gestor de credenciales de Jenkins
+                withCredentials([
+                    string(credentialsId: 'db-user', variable: 'DB_USER'),
+                    string(credentialsId: 'db-pass', variable: 'DB_PASS'),
+                    string(credentialsId: 'db-name', variable: 'DB_NAME')
+                ]) {
+                    sh '''
+                        echo "Usando credenciales seguras para la Base de Datos..."
+                        docker compose -f docker-compose.ci.yml build
+                        docker compose -f docker-compose.ci.yml up -d
 
-                    echo "Esperando a que los servicios estén healthy..."
-                    sleep 30
-                    docker compose -f docker-compose.ci.yml ps
+                        echo "Esperando a que los servicios estén healthy..."
+                        sleep 30
+                        docker compose -f docker-compose.ci.yml ps
 
-                    docker exec notipoli-back-ci npm run test:integration
-                '''
+                        docker exec notipoli-back-ci npm run test:integration
+                    '''
+                }
             }
             post {
                 always {
