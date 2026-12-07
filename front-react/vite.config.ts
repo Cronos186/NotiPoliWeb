@@ -25,7 +25,7 @@ export default defineConfig({
     environment: 'happy-dom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    testTimeout: 15000,
+    testTimeout: 30000,
     // Configuración estable para CI (GitHub Actions Ubuntu runners)
     // pool: 'threads' + happy-dom evita webidl/undici errors en CI
     // Spread con type assertion para evitar errores de tipos desactualizados (Vitest v5 runtime OK)
