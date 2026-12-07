@@ -167,6 +167,9 @@ pipeline {
                             exit 1
                         fi
 
+                        # Pequeña pausa para estabilizar nginx antes de smoke tests
+                        sleep 5
+
                         # Obtener la red de compose una sola vez (para los contenedores efímeros)
                         COMPOSE_NET=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}}' | head -1 | xargs -I{} docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' {})
                         echo "Red de compose: ${COMPOSE_NET}"
@@ -177,9 +180,16 @@ pipeline {
                         echo "✅ Backend OK"
 
                         echo "== Verificar conectividad Frontend (curlimages/curl efímero) =="
-                        docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://front-react:3001/ \
-                            || { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
-                        echo "✅ Frontend OK"
+                        # Retry logic para manejar timing de nginx
+                        for i in 1 2 3 4 5 6 7 8 9 10; do
+                            if docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://front-react:3001/; then
+                                echo "✅ Frontend OK"
+                                break
+                            fi
+                            echo "⚠️  Frontend no disponible, reintentando... ($i/10)"
+                            [ $i -lt 10 ] && sleep 3
+                            [ $i -eq 10 ] && { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
+                        done
 
                         echo "== Tests de integración backend =="
                         docker exec notipoli-back-ci npm run test:integration
@@ -252,6 +262,9 @@ pipeline {
                             exit 1
                         fi
 
+                        # Pequeña pausa para estabilizar nginx antes de smoke tests
+                        sleep 5
+
                         # Obtener la red de compose una sola vez
                         COMPOSE_NET=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}}' | head -1 | xargs -I{} docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' {})
                         echo "Red de compose: ${COMPOSE_NET}"
@@ -262,9 +275,29 @@ pipeline {
                         echo "✅ Backend OK"
 
                         echo "=== Smoke Test Frontend (curlimages/curl efímero) ==="
-                        docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://front-react:3001/ \
-                            || { docker compose -f docker-compose.ci.yml logs front-react --tail 30; exit 1; }
-                        echo "✅ Frontend OK"
+                        # Retry logic para manejar timing de nginx
+                        for i in 1 2 3 4 5 6 7 8 9 10; do
+                            if docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://front-react:3001/; then
+                                echo "✅ Frontend OK"
+                                break
+                            fi
+                            echo "⚠️  Frontend no disponible, reintentando... ($i/10)"
+                            [ $i -lt 10 ] && sleep 3
+                            [ $i -eq 10 ] && { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
+                        done
+
+                        # Verificar rutas críticas del frontend
+                        echo "=== Verificar rutas frontend críticas ==="
+                        for route in "" "noticias" "login" "contacto" "acerca-de"; do
+                            if docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS "http://front-react:3001/$route"; then
+                                echo "✅ Ruta /$route OK"
+                            else
+                                echo "⚠️  Ruta /$route fallida, reintentando..."
+                                sleep 2
+                                docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS "http://front-react:3001/$route" || exit 1
+                            fi
+                        done
+                        echo "✅ Todas las rutas frontend OK"
 
                         echo "=== Smoke Test Backend (npm) ==="
                         docker exec notipoli-back-ci npm run test:smoke

@@ -1,5 +1,5 @@
 # start-jenkins.ps1
-# Script para iniciar Jenkins moderno (LTS con Java 21) + Docker CLI + Compose v2 + Node 24 + jq + bc
+# Script para iniciar Jenkins moderno (LTS con Java 21) + Docker CLI + Compose v2 + Node 22 + jq + bc
 
 $ErrorActionPreference = "Stop"
 
@@ -53,7 +53,7 @@ if ($attempts -ge 30) {
 }
 
 # 4. Configurar herramientas dentro del contenedor (here-string LF + bash -s)
-Write-Host "Configurando Docker CLI, Compose v2, Node 24, jq, bc y permisos..." -ForegroundColor Gray
+Write-Host "Configurando Docker CLI, Compose v2, Node 22, jq, bc y permisos..." -ForegroundColor Gray
 
 $script = @'
 set -e
@@ -74,8 +74,8 @@ echo "deb [arch=${ARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download
 apt-get update
 apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin
 
-# Node 24
-curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+# Node 22
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y nodejs
 
 chmod 666 /var/run/docker.sock
