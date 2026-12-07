@@ -1,6 +1,5 @@
 pipeline {
-    // ← CAMBIO 1: agente fijo con label (spec conocida + Docker + Node 24 + jq + bc + curl)
-    agent { label 'docker-node24' }
+    agent any
 
     environment {
         DB_USER = 'user'
