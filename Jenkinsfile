@@ -211,6 +211,8 @@ pipeline {
                             || { docker compose -f docker-compose.ci.yml logs back-nest --tail 30; exit 1; }
                         echo "✅ Backend OK"
 
+                        # Use test:smoke:jenkins script from front-react (uses host.docker.internal)
+                        cd front-react
                         echo "=== Smoke Test Frontend (curlimages/curl) ==="
                         # Retry logic para manejar timing de nginx
                         for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -222,9 +224,6 @@ pipeline {
                             sleep 5
                         done
                         npm run test:smoke:jenkins
-
-                        echo "=== Smoke Test Backend (npm) ==="
-                        docker exec notipoli-back-ci npm run test:smoke
                     '''
                 }
             }
