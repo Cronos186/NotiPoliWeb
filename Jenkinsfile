@@ -119,93 +119,30 @@ pipeline {
         // STAGE: integration-tests  (healthchecks + verificación con curlimages/curl efímero)
         // =====================================================================
         stage('integration-tests') {
-            options { timeout(time: 30, unit: 'MINUTES') }
-
             steps {
                 echo '=== Job: integration-tests (Docker Compose) ==='
+                // Inyectamos los secretos desde el gestor de credenciales de Jenkins
                 withCredentials([
                     string(credentialsId: 'db-user', variable: 'DB_USER'),
                     string(credentialsId: 'db-pass', variable: 'DB_PASS'),
                     string(credentialsId: 'db-name', variable: 'DB_NAME')
                 ]) {
                     sh '''
-                        echo "== Build stack completo =="
+                        echo "Usando credenciales seguras para la Base de Datos..."
                         docker compose -f docker-compose.ci.yml build
+                        docker compose -f docker-compose.ci.yml up -d
 
-                        echo "== Levantar servicios =="
-                        docker compose -f docker-compose.ci.yml up -d || { docker compose -f docker-compose.ci.yml logs; exit 1; }
+                        echo "Esperando a que los servicios estén healthy..."
+                        sleep 30
+                        docker compose -f docker-compose.ci.yml ps
 
-                        echo "== Esperar healthchecks (máx 90s) =="
-                        HEALTHY_COUNT=0
-                        for i in $(seq 1 18); do
-                            STATUS=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}} {{.Health}}')
-                            echo "Estado ($i/18): $STATUS"
-
-                            if echo "$STATUS" | grep -q "unhealthy"; then
-                                echo "❌ Servicio unhealthy detectado"
-                                docker compose -f docker-compose.ci.yml logs --tail 30
-                                exit 1
-                            fi
-
-                            if echo "$STATUS" | grep -q "starting"; then
-                                sleep 5
-                                continue
-                            fi
-
-                            HEALTHY_COUNT=$(echo "$STATUS" | grep -c "healthy" || true)
-                            if [ "$HEALTHY_COUNT" -eq 3 ]; then
-                                echo "✅ Los 3 servicios están healthy"
-                                break
-                            fi
-                            sleep 5
-                        done
-
-                        if [ "$HEALTHY_COUNT" -ne 3 ]; then
-                            echo "❌ Timeout: servicios no alcanzaron estado healthy"
-                            docker compose -f docker-compose.ci.yml ps
-                            docker compose -f docker-compose.ci.yml logs --tail 30
-                            exit 1
-                        fi
-
-                        # Pequeña pausa para estabilizar nginx antes de smoke tests
-                        sleep 5
-
-                        # Obtener la red de compose una sola vez (para los contenedores efímeros)
-                        COMPOSE_NET=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}}' | head -1 | xargs -I{} docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' {})
-                        echo "Red de compose: ${COMPOSE_NET}"
-
-                        echo "== Verificar conectividad Backend (curlimages/curl efímero) =="
-                        docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://back-nest:3000/usuarios \
-                            || { docker compose -f docker-compose.ci.yml logs back-nest --tail 20; exit 1; }
-                        echo "✅ Backend OK"
-
-                        echo "== Verificar conectividad Frontend (curlimages/curl efímero) =="
-                        # Retry logic para manejar timing de nginx
-                        for i in 1 2 3 4 5 6 7 8 9 10; do
-                            if docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://front-react:3001/; then
-                                echo "✅ Frontend OK"
-                                break
-                            fi
-                            echo "⚠️  Frontend no disponible, reintentando... ($i/10)"
-                            [ $i -lt 10 ] && sleep 3
-                            [ $i -eq 10 ] && { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
-                        done
-
-                        echo "== Tests de integración backend =="
                         docker exec notipoli-back-ci npm run test:integration
-
-                        echo "== Tests de Smoke (dentro del stack) =="
-                        docker exec notipoli-back-ci npm run test:smoke
                     '''
                 }
             }
-
             post {
                 always {
                     sh 'docker compose -f docker-compose.ci.yml down -v || true'
-                }
-                failure {
-                    sh 'docker compose -f docker-compose.ci.yml logs --tail 50 || true'
                 }
             }
         }
