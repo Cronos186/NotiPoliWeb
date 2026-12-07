@@ -8,7 +8,7 @@
     "test:coverage": "jest --config jest.config.js --coverage",
     "typecheck": "tsc --noEmit",
     "test:integration": "echo 'Running integration tests for back-nest' && curl -f http://localhost:3000/usuarios || echo 'Backend integration test - verify service is running'",
-  "test:smoke": "echo 'Smoke test - verificando salud de servicios (Backend + Frontend)' && (docker ps --filter \"name=notipoli-back-ci\" --filter \"name=notipoli-front-ci\" --filter \"name=notipoli-db-ci\" | grep -E \"(notipoli-back-ci|notipoli-front-ci|notipoli-db-ci)\" && curl -f http://localhost:3000/usuarios && cd ../front-react && npm run test:smoke || exit 1)"
+  "test:smoke": "echo 'Smoke test - verificando salud de servicios (Backend + Frontend)' && (docker ps --filter \"name=notipoli-back-ci\" --filter \"name=notipoli-front-ci\" --filter \"name=notipoli-db-ci\" | grep -E \"(notipoli-back-ci|notipoli-front-ci|notipoli-db-ci)\" && curl -f http://localhost:3000/usuarios && docker exec notipoli-front-ci npm run test:smoke || exit 1)"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",
