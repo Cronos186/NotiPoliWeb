@@ -165,10 +165,10 @@ jobs:
           CHECK_FUNCTIONS=$(awk -v g="$GLOBAL_FUNCTIONS" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
 
           if [ "$CHECK_LINES" -eq 1 ] && [ "$CHECK_STATEMENTS" -eq 1 ] && [ "$CHECK_BRANCHES" -eq 1 ] && [ "$CHECK_FUNCTIONS" -eq 1 ]; then
-            echo "✅ Cobertura global ≥ ${THRESHOLD}% - PASA"
+            echo "Cobertura global ≥ ${THRESHOLD}% - PASA"
             exit 0
           else
-            echo "❌ Cobertura global < ${THRESHOLD}% - FALLA"
+            echo "Cobertura global < ${THRESHOLD}% - FALLA"
             echo "  Lines:      ${GLOBAL_LINES}% (requerido: ${THRESHOLD}%)"
             echo "  Statements: ${GLOBAL_STATEMENTS}% (requerido: ${THRESHOLD}%)"
             echo "  Branches:   ${GLOBAL_BRANCHES}% (requerido: ${THRESHOLD}%)"
@@ -178,7 +178,7 @@ jobs:
 
   # Job 4: Tests de integración con Docker Compose (requiere DB)
   integration-tests:
-    name: Tests de Integración (Docker)
+    name: Tests de Integración (Docker) + Smoke Tests
     runs-on: ubuntu-latest
     needs: [lint-and-typecheck, unit-tests]
     env:
@@ -207,7 +207,7 @@ jobs:
 
             # Verificar que todos estén healthy
             if echo "$STATUS" | grep -q "unhealthy"; then
-              echo "❌ Servicio unhealthy detectado"
+              echo "Servicio unhealthy detectado"
               docker compose -f docker-compose.ci.yml ps
               docker compose -f docker-compose.ci.yml logs --tail 30
               exit 1
@@ -222,13 +222,13 @@ jobs:
             # Si llegamos aquí, todos deberían ser healthy
             HEALTHY_COUNT=$(echo "$STATUS" | grep -c "healthy" || true)
             if [ "$HEALTHY_COUNT" -eq 3 ]; then
-              echo "✅ Los 3 servicios están healthy"
+              echo "Los 3 servicios están healthy"
               exit 0
             fi
 
             sleep 5
           done
-          echo "❌ Timeout: servicios no alcanzaron estado healthy"
+          echo "Timeout: servicios no alcanzaron estado healthy"
           docker compose -f docker-compose.ci.yml ps
           docker compose -f docker-compose.ci.yml logs --tail 30
           exit 1
@@ -238,13 +238,13 @@ jobs:
           echo "Verificando API backend..."
           for i in {1..10}; do
             if curl -f http://localhost:3000/usuarios; then
-              echo "✅ Backend respondiendo"
+              echo "Backend respondiendo"
               exit 0
             fi
             echo "Intento $i/10 - esperando backend..."
             sleep 3
           done
-          echo "❌ Backend no responde"
+          echo "Backend no responde"
           docker compose -f docker-compose.ci.yml logs back-nest --tail 20
           exit 1
 
@@ -253,13 +253,13 @@ jobs:
           echo "Verificando frontend..."
           for i in {1..10}; do
             if curl -f http://localhost:3001/; then
-              echo "✅ Frontend respondiendo"
+              echo "Frontend respondiendo"
               exit 0
             fi
             echo "Intento $i/10 - esperando frontend..."
             sleep 3
           done
-          echo "❌ Frontend no responde"
+          echo "Frontend no responde"
           docker compose -f docker-compose.ci.yml logs front-react --tail 20
           exit 1
 
@@ -281,31 +281,31 @@ jobs:
         run: docker compose -f docker-compose.ci.yml down -v
 
   # Job 5: Build y Publicación de Imágenes en Docker Hub
-  docker-build:
-    name: Build y Publicación Docker Hub
-    needs: [integration-tests] # IMPORTANTE: Espera a que los smoke tests (dentro de integration) pasen
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v5
-
-      - name: Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build stack producción
-        run: docker compose -f docker-compose.yml build
-
-      - name: Login a Docker Hub
-        if: github.ref == 'refs/heads/master'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_HUB_USERNAME }}
-          password: ${{ secrets.DOCKER_HUB_TOKEN }}
-
-      - name: Tag y Push imagen a Docker Hub
-        if: github.ref == 'refs/heads/master'
-        run: |
-          # Etiquetamos y subimos
-          IMAGE_TAG=cronos00186/notipoli-web:${{ github.sha }}
-          docker tag notipoli-web:latest ${IMAGE_TAG} 
-          docker push ${IMAGE_TAG}
+  #docker-build:
+  #  name: Build y Publicación Docker Hub
+  #  needs: [integration-tests] # IMPORTANTE: Espera a que los smoke tests (dentro de integration) pasen
+  #  runs-on: ubuntu-latest
+  #  steps:
+  #    - name: Checkout repositorio
+  #      uses: actions/checkout@v5
+#
+  #    - name: Configurar Docker Buildx
+  #      uses: docker/setup-buildx-action@v3
+#
+  #    - name: Build stack producción
+  #      run: docker compose -f docker-compose.yml build
+#
+  #    - name: Login a Docker Hub
+  #      if: github.ref == 'refs/heads/master'
+  #      uses: docker/login-action@v3
+  #      with:
+  #        username: ${{ secrets.DOCKER_HUB_USERNAME }}
+  #        password: ${{ secrets.DOCKER_HUB_TOKEN }}
+#
+  #    - name: Tag y Push imagen a Docker Hub
+  #      if: github.ref == 'refs/heads/master'
+  #      run: |
+  #        # Etiquetamos y subimos
+  #        IMAGE_TAG=cronos00186/notipoli-web:${{ github.sha }}
+  #        docker tag notipoli-web:latest ${IMAGE_TAG} 
+  #        docker push ${IMAGE_TAG}
