@@ -272,6 +272,33 @@ jobs:
         if: always()
         run: docker compose -f docker-compose.ci.yml down -v
 
+  # Job 5: Smoke Tests (smoke tests tras integración)
+  smoke-tests:
+    name: Smoke Tests
+    runs-on: ubuntu-latest
+    needs: integration-tests
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v5
+
+      - name: Configurar Node.js (para npm)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            front-react/package-lock.json
+            back-nest/package-lock.json
+
+      - name: Instalar dependencias
+        run: |
+          cd back-nest && npm ci
+
+      - name: Ejecutar Smoke Tests
+        run: |
+          cd back-nest && npm run test:smoke
+
   # Job 4: Build imágenes Docker (producción)
   docker-build:
     name: Build Imágenes Docker
