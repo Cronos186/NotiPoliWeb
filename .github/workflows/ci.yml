@@ -2,9 +2,9 @@ name: CI Pipeline - NotiPoliWeb
 
 on:
   push:
-    branches: [ main, arquitectura-3-contenedores ]
+    branches: [ arquitectura-3-contenedores ]
   pull_request:
-    branches: [ main, arquitectura-3-contenedores ]
+    branches: [ master ]
 
 env:
   # Variables por defecto (sobrescritas por secrets en jobs que lo necesiten)
