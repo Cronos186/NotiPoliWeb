@@ -7,22 +7,21 @@ on:
     branches: [ master ]
 
 env:
-  # Variables por defecto (sobrescritas por secrets en jobs que lo necesiten)
   DB_USER: user
   DB_PASS: password
   DB_NAME: notipolibd
 
 jobs:
-  # Job 1: Lint y Typecheck (rápido, sin DB)
+  # =========================================================================
+  # Job 1: lint-and-typecheck
+  # =========================================================================
   lint-and-typecheck:
-    name: Lint y Typecheck
+    name: lint-and-typecheck
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
@@ -46,19 +45,19 @@ jobs:
         env:
           NODE_OPTIONS: "--max-old-space-size=2048"
 
-  # Job 2: Tests unitarios (rápido, sin DB)
+  # =========================================================================
+  # Job 2: unit-tests
+  # =========================================================================
   unit-tests:
-    name: Tests Unitarios
+    name: unit-tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       UV_THREADPOOL_SIZE: 4
     steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
@@ -99,9 +98,11 @@ jobs:
           path: back-nest/coverage/
           retention-days: 7
 
-  # Job 3: Verificación de cobertura global (mínimo 80%)
+  # =========================================================================
+  # Job 3: coverage-check
+  # =========================================================================
   coverage-check:
-    name: Verificar Cobertura Global ≥ 80%
+    name: coverage-check
     needs: unit-tests
     runs-on: ubuntu-latest
     steps:
@@ -117,11 +118,10 @@ jobs:
           name: coverage-back
           path: back-nest/coverage/
 
-      - name: Calcular y verificar cobertura global ≥ 80%
+      - name: Calcular y verificar cobertura global >= 80%
         run: |
           echo "=== Calculando cobertura global ==="
 
-          # Leer coverage-summary.json de front
           FRONT_SUMMARY=$(cat front-react/coverage/coverage-summary.json)
           FRONT_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.pct')
           FRONT_STATEMENTS=$(echo "$FRONT_SUMMARY" | jq '.total.statements.pct')
@@ -129,7 +129,6 @@ jobs:
           FRONT_FUNCTIONS=$(echo "$FRONT_SUMMARY" | jq '.total.functions.pct')
           FRONT_TOTAL_LINES=$(echo "$FRONT_SUMMARY" | jq '.total.lines.total')
 
-          # Leer coverage-summary.json de back
           BACK_SUMMARY=$(cat back-nest/coverage/coverage-summary.json)
           BACK_LINES=$(echo "$BACK_SUMMARY" | jq '.total.lines.pct')
           BACK_STATEMENTS=$(echo "$BACK_SUMMARY" | jq '.total.statements.pct')
@@ -140,7 +139,6 @@ jobs:
           echo "Front - Lines: ${FRONT_LINES}% (${FRONT_TOTAL_LINES} lines)"
           echo "Back  - Lines: ${BACK_LINES}% (${BACK_TOTAL_LINES} lines)"
 
-          # Calcular cobertura global ponderada por líneas totales
           TOTAL_LINES=$((FRONT_TOTAL_LINES + BACK_TOTAL_LINES))
           GLOBAL_LINES=$(echo "scale=2; (${FRONT_LINES} * ${FRONT_TOTAL_LINES} + ${BACK_LINES} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
           GLOBAL_STATEMENTS=$(echo "scale=2; (${FRONT_STATEMENTS} * ${FRONT_TOTAL_LINES} + ${BACK_STATEMENTS} * ${BACK_TOTAL_LINES}) / ${TOTAL_LINES}" | bc)
@@ -155,17 +153,14 @@ jobs:
           echo "Functions:  ${GLOBAL_FUNCTIONS}%"
           echo ""
 
-          # Verificar umbral mínimo 80%
           THRESHOLD=80
-
-          # Usar awk para comparación float
           CHECK_LINES=$(awk -v g="$GLOBAL_LINES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
           CHECK_STATEMENTS=$(awk -v g="$GLOBAL_STATEMENTS" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
           CHECK_BRANCHES=$(awk -v g="$GLOBAL_BRANCHES" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
           CHECK_FUNCTIONS=$(awk -v g="$GLOBAL_FUNCTIONS" -v t="$THRESHOLD" 'BEGIN {print (g >= t) ? "1" : "0"}')
 
           if [ "$CHECK_LINES" -eq 1 ] && [ "$CHECK_STATEMENTS" -eq 1 ] && [ "$CHECK_BRANCHES" -eq 1 ] && [ "$CHECK_FUNCTIONS" -eq 1 ]; then
-            echo "Cobertura global ≥ ${THRESHOLD}% - PASA"
+            echo "Cobertura global >= ${THRESHOLD}% - PASA"
             exit 0
           else
             echo "Cobertura global < ${THRESHOLD}% - FALLA"
@@ -176,9 +171,11 @@ jobs:
             exit 1
           fi
 
-  # Job 4: Tests de integración con Docker Compose (requiere DB)
+  # =========================================================================
+  # Job 4: integration-tests
+  # =========================================================================
   integration-tests:
-    name: Tests de Integración (Docker) + Smoke Tests
+    name: integration-tests
     runs-on: ubuntu-latest
     needs: [lint-and-typecheck, unit-tests]
     env:
@@ -186,8 +183,7 @@ jobs:
       DB_PASS: ${{ secrets.DB_PASS }}
       DB_NAME: ${{ secrets.DB_NAME }}
     steps:
-      - name: Checkout repositorio
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -196,116 +192,196 @@ jobs:
         run: docker compose -f docker-compose.ci.yml build
 
       - name: Levantar servicios
-        run: docker compose -f docker-compose.ci.yml up -d
+        run: docker compose -f docker-compose.ci.yml up -d || { docker compose -f docker-compose.ci.yml logs; exit 1; }
 
       - name: Esperar healthchecks
         run: |
-          echo "Esperando a que los servicios estén healthy (máx 90s)..."
+          echo "== Esperar healthchecks (max 90s) =="
+          HEALTHY_COUNT=0
           for i in {1..18}; do
             STATUS=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}} {{.Health}}')
             echo "Estado ($i/18): $STATUS"
-
-            # Verificar que todos estén healthy
             if echo "$STATUS" | grep -q "unhealthy"; then
               echo "Servicio unhealthy detectado"
-              docker compose -f docker-compose.ci.yml ps
               docker compose -f docker-compose.ci.yml logs --tail 30
               exit 1
             fi
-
             if echo "$STATUS" | grep -q "starting"; then
-              echo "⏳ Servicios aún iniciando..."
               sleep 5
               continue
             fi
-
-            # Si llegamos aquí, todos deberían ser healthy
             HEALTHY_COUNT=$(echo "$STATUS" | grep -c "healthy" || true)
             if [ "$HEALTHY_COUNT" -eq 3 ]; then
-              echo "Los 3 servicios están healthy"
-              exit 0
+              echo "Los 3 servicios estan healthy"
+              break
             fi
-
             sleep 5
           done
-          echo "Timeout: servicios no alcanzaron estado healthy"
-          docker compose -f docker-compose.ci.yml ps
-          docker compose -f docker-compose.ci.yml logs --tail 30
-          exit 1
+          if [ "$HEALTHY_COUNT" -ne 3 ]; then
+            echo "Timeout: servicios no alcanzaron estado healthy"
+            docker compose -f docker-compose.ci.yml ps
+            docker compose -f docker-compose.ci.yml logs --tail 30
+            exit 1
+          fi
 
       - name: Verificar conectividad Backend
         run: |
-          echo "Verificando API backend..."
           for i in {1..10}; do
             if curl -f http://localhost:3000/usuarios; then
               echo "Backend respondiendo"
-              exit 0
+              break
             fi
             echo "Intento $i/10 - esperando backend..."
             sleep 3
           done
-          echo "Backend no responde"
-          docker compose -f docker-compose.ci.yml logs back-nest --tail 20
-          exit 1
+          curl -f http://localhost:3000/usuarios || { docker compose -f docker-compose.ci.yml logs back-nest --tail 20; exit 1; }
 
       - name: Verificar conectividad Frontend
         run: |
-          echo "Verificando frontend..."
           for i in {1..10}; do
             if curl -f http://localhost:3001/; then
               echo "Frontend respondiendo"
-              exit 0
+              break
             fi
             echo "Intento $i/10 - esperando frontend..."
             sleep 3
           done
-          echo "Frontend no responde"
-          docker compose -f docker-compose.ci.yml logs front-react --tail 20
-          exit 1
+          curl -f http://localhost:3001/ || { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
 
-      - name: Tests de integración backend
-        run: |
-          echo "Ejecutando tests de integración backend..."
-          cd back-nest && npm run test:integration
+      - name: Tests de integracion backend
+        run: docker exec notipoli-back-ci npm run test:integration
 
-      - name: Smoke Tests (Backend + Frontend)
-        run: |
-          echo "=== Ejecutando Smoke Tests ==="
-          echo "1. Smoke Test Backend..."
-          cd back-nest && npm run test:smoke
-          echo "2. Smoke Test Frontend..."
-          cd ../front-react && npm run test:smoke
+      - name: Tests de Smoke (dentro del stack)
+        run: docker exec notipoli-back-ci npm run test:smoke
+
+      - name: Logs en caso de fallo
+        if: failure()
+        run: docker compose -f docker-compose.ci.yml logs --tail 50
 
       - name: Limpiar stack
         if: always()
-        run: docker compose -f docker-compose.ci.yml down -v
+        run: docker compose -f docker-compose.ci.yml down -v || true
 
-  # Job 5: Build y Publicación de Imágenes en Docker Hub
-  #docker-build:
-  #  name: Build y Publicación Docker Hub
-  #  needs: [integration-tests] # IMPORTANTE: Espera a que los smoke tests (dentro de integration) pasen
-  #  runs-on: ubuntu-latest
-  #  steps:
-  #    - name: Checkout repositorio
-  #      uses: actions/checkout@v5
-#
-  #    - name: Configurar Docker Buildx
-  #      uses: docker/setup-buildx-action@v3
-#
-  #    - name: Build stack producción
-  #      run: docker compose -f docker-compose.yml build
-#
-  #    - name: Login a Docker Hub
-  #      if: github.ref == 'refs/heads/master'
-  #      uses: docker/login-action@v3
-  #      with:
-  #        username: ${{ secrets.DOCKER_HUB_USERNAME }}
-  #        password: ${{ secrets.DOCKER_HUB_TOKEN }}
-#
-  #    - name: Tag y Push imagen a Docker Hub
-  #      if: github.ref == 'refs/heads/master'
-  #      run: |
-  #        # Etiquetamos y subimos
-  #        IMAGE_TAG=cronos00186/notipoli-web:${{ github.sha }}
-  #        docker tag notipoli-web:latest ${IMAGE_TAG} 
-  #        docker push ${IMAGE_TAG}
+  # =========================================================================
+  # Job 5: smoke-tests
+  # =========================================================================
+  smoke-tests:
+    name: smoke-tests
+    runs-on: ubuntu-latest
+    needs: [integration-tests]
+    env:
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASS: ${{ secrets.DB_PASS }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build stack para smoke
+        run: docker compose -f docker-compose.ci.yml build
+
+      - name: Levantar stack para smoke
+        run: docker compose -f docker-compose.ci.yml up -d || { docker compose -f docker-compose.ci.yml logs; exit 1; }
+
+      - name: Esperar healthchecks
+        run: |
+          echo "== Esperar healthchecks (max 90s) =="
+          HEALTHY_COUNT=0
+          for i in {1..18}; do
+            STATUS=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}} {{.Health}}')
+            echo "Estado ($i/18): $STATUS"
+            if echo "$STATUS" | grep -q "unhealthy"; then
+              echo "Servicio unhealthy detectado"
+              docker compose -f docker-compose.ci.yml logs --tail 30
+              exit 1
+            fi
+            if echo "$STATUS" | grep -q "starting"; then
+              sleep 5
+              continue
+            fi
+            HEALTHY_COUNT=$(echo "$STATUS" | grep -c "healthy" || true)
+            if [ "$HEALTHY_COUNT" -eq 3 ]; then
+              echo "Los 3 servicios estan healthy"
+              break
+            fi
+            sleep 5
+          done
+          if [ "$HEALTHY_COUNT" -ne 3 ]; then
+            echo "Timeout: servicios no alcanzaron estado healthy"
+            docker compose -f docker-compose.ci.yml ps
+            docker compose -f docker-compose.ci.yml logs --tail 30
+            exit 1
+          fi
+
+      - name: Smoke Test Backend
+        run: |
+          set -e
+          echo "=== Smoke Test Backend ==="
+          READY=0
+          for i in {1..10}; do
+            if curl -f -s http://localhost:3000/usuarios > /dev/null 2>&1; then
+              echo "Backend is ready"
+              READY=1
+              break
+            fi
+            echo "Waiting for backend... attempt $i/10"
+            sleep 5
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Backend no respondio en 10 intentos"
+            docker compose -f docker-compose.ci.yml logs back-nest --tail 30
+            exit 1
+          fi
+          curl -f http://localhost:3000/usuarios && echo "Backend OK"
+
+      - name: Smoke Test Frontend
+        run: |
+          set -e
+          echo "=== Smoke Test Frontend ==="
+          READY=0
+          for i in {1..10}; do
+            if curl -f -s http://localhost:3001/ > /dev/null 2>&1; then
+              echo "Frontend is ready"
+              READY=1
+              break
+            fi
+            echo "Waiting for frontend... attempt $i/10"
+            sleep 5
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Frontend no respondio en 10 intentos"
+            docker compose -f docker-compose.ci.yml logs front-react --tail 30
+            exit 1
+          fi
+          curl -f http://localhost:3001/ && echo "Frontend OK"
+
+      - name: Logs en caso de fallo
+        if: failure()
+        run: docker compose -f docker-compose.ci.yml logs --tail 50
+
+      - name: Limpiar stack
+        if: always()
+        run: docker compose -f docker-compose.ci.yml down -v || true
+
+  # =========================================================================
+  # Job 6: docker-build
+  # =========================================================================
+  docker-build:
+    name: docker-build
+    runs-on: ubuntu-latest
+    needs: [smoke-tests]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build stack produccion
+        run: docker compose build
+
+      - name: Verificar imagenes
+        run: |
+          docker images | grep notipoli-web || true
+          echo "Build completado exitosamente"
