@@ -94,7 +94,10 @@ pipeline {
                     echo "Esperando a que los servicios estén healthy..."
                     sleep 30
                     docker compose -f docker-compose.ci.yml ps
+                    echo "=== Smoke Test Backend ==="
                     docker exec notipoli-back-ci npm run test:smoke
+                    echo "=== Smoke Test Frontend ==="
+                    docker exec notipoli-front-ci npm run test:smoke
                 '''
             }
             post {
