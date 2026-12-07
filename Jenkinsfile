@@ -1,4 +1,5 @@
 pipeline {
+    // Agente fijo con label (spec conocida + Docker + Node 24 + jq + bc + curl)
     agent any
 
     environment {
@@ -8,7 +9,7 @@ pipeline {
         NODE_ENV = 'test'
         NODE_OPTIONS = '--max-old-space-size=2048'
         UV_THREADPOOL_SIZE = '4'
-        // ← CAMBIO 2: caché npm en volumen persistente del agente (equivalente a setup-node cache: npm)
+        // Caché npm en volumen persistente del agente (equivalente a setup-node cache: npm)
         npm_config_cache = "${WORKSPACE}/.npm-cache"
     }
 
@@ -18,7 +19,6 @@ pipeline {
         // STAGE: test  (lint + unit en paralelo, equivalente a GitHub sin needs)
         // =====================================================================
         stage('test') {
-            // ← CAMBIO 3: timeout del stage
             options { timeout(time: 20, unit: 'MINUTES') }
 
             parallel {
@@ -44,7 +44,7 @@ pipeline {
             }
 
             post {
-                // ← CAMBIO 4: publicar artefactos de cobertura (equivalente a upload-artifact)
+                // Publicar artefactos de cobertura (equivalente a upload-artifact)
                 always {
                     archiveArtifacts artifacts: 'front-react/coverage/**, back-nest/coverage/**', allowEmptyArchive: true
                 }
@@ -55,7 +55,6 @@ pipeline {
         // STAGE: coverage-check  (4 métricas, igual que GitHub/GitLab)
         // =====================================================================
         stage('coverage-check') {
-            // ← CAMBIO 3: timeout
             options { timeout(time: 5, unit: 'MINUTES') }
 
             steps {
@@ -117,10 +116,9 @@ pipeline {
         }
 
         // =====================================================================
-        // STAGE: integration-tests  (healthchecks reales, curl backend/frontend)
+        // STAGE: integration-tests  (healthchecks + verificación con curlimages/curl efímero)
         // =====================================================================
         stage('integration-tests') {
-            // ← CAMBIO 3: timeout
             options { timeout(time: 30, unit: 'MINUTES') }
 
             steps {
@@ -130,7 +128,6 @@ pipeline {
                     string(credentialsId: 'db-pass', variable: 'DB_PASS'),
                     string(credentialsId: 'db-name', variable: 'DB_NAME')
                 ]) {
-                    // ← CAMBIO 5: reemplazar sleep 30 por healthchecks reales (igual que GitHub/GitLab)
                     sh '''
                         echo "== Build stack completo =="
                         docker compose -f docker-compose.ci.yml build
@@ -170,27 +167,19 @@ pipeline {
                             exit 1
                         fi
 
-                        echo "== Verificar conectividad Backend =="
-                        for i in $(seq 1 10); do
-                            if curl -f -s http://localhost:3000/usuarios > /dev/null 2>&1; then
-                                echo "✅ Backend respondiendo"
-                                break
-                            fi
-                            echo "Intento $i/10 - esperando backend..."
-                            sleep 3
-                        done
-                        curl -f http://localhost:3000/usuarios || { docker compose -f docker-compose.ci.yml logs back-nest --tail 20; exit 1; }
+                        # Obtener la red de compose una sola vez (para los contenedores efímeros)
+                        COMPOSE_NET=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}}' | head -1 | xargs -I{} docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' {})
+                        echo "Red de compose: ${COMPOSE_NET}"
 
-                        echo "== Verificar conectividad Frontend =="
-                        for i in $(seq 1 10); do
-                            if curl -f -s http://localhost:3001/ > /dev/null 2>&1; then
-                                echo "✅ Frontend respondiendo"
-                                break
-                            fi
-                            echo "Intento $i/10 - esperando frontend..."
-                            sleep 3
-                        done
-                        curl -f http://localhost:3001/ || { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
+                        echo "== Verificar conectividad Backend (curlimages/curl efímero) =="
+                        docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://back-nest:3000/usuarios \
+                            || { docker compose -f docker-compose.ci.yml logs back-nest --tail 20; exit 1; }
+                        echo "✅ Backend OK"
+
+                        echo "== Verificar conectividad Frontend (curlimages/curl efímero) =="
+                        docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://front-react:3001/ \
+                            || { docker compose -f docker-compose.ci.yml logs front-react --tail 20; exit 1; }
+                        echo "✅ Frontend OK"
 
                         echo "== Tests de integración backend =="
                         docker exec notipoli-back-ci npm run test:integration
@@ -205,7 +194,6 @@ pipeline {
                 always {
                     sh 'docker compose -f docker-compose.ci.yml down -v || true'
                 }
-                // ← CAMBIO 6: logs en fallo
                 failure {
                     sh 'docker compose -f docker-compose.ci.yml logs --tail 50 || true'
                 }
@@ -213,10 +201,9 @@ pipeline {
         }
 
         // =====================================================================
-        // STAGE: smoke-tests  (build + healthchecks + curl backend/frontend)
+        // STAGE: smoke-tests  (build + healthchecks + verificación con curlimages/curl efímero)
         // =====================================================================
         stage('smoke-tests') {
-            // ← CAMBIO 3: timeout
             options { timeout(time: 30, unit: 'MINUTES') }
 
             steps {
@@ -226,7 +213,6 @@ pipeline {
                     string(credentialsId: 'db-pass', variable: 'DB_PASS'),
                     string(credentialsId: 'db-name', variable: 'DB_NAME')
                 ]) {
-                    // ← CAMBIO 7: build explícito + healthchecks reales + curl backend/frontend
                     sh '''
                         echo "== Build stack para smoke =="
                         docker compose -f docker-compose.ci.yml build
@@ -266,41 +252,19 @@ pipeline {
                             exit 1
                         fi
 
-                        echo "=== Smoke Test Backend ==="
-                        READY=0
-                        for i in $(seq 1 10); do
-                            if curl -f -s http://localhost:3000/usuarios > /dev/null 2>&1; then
-                                echo "Backend is ready"
-                                READY=1
-                                break
-                            fi
-                            echo "Waiting for backend... attempt $i/10"
-                            sleep 5
-                        done
-                        if [ "$READY" -ne 1 ]; then
-                            echo "❌ Backend no respondió en 10 intentos"
-                            docker compose -f docker-compose.ci.yml logs back-nest --tail 30
-                            exit 1
-                        fi
-                        curl -f http://localhost:3000/usuarios && echo "Backend OK"
+                        # Obtener la red de compose una sola vez
+                        COMPOSE_NET=$(docker compose -f docker-compose.ci.yml ps --format '{{.Name}}' | head -1 | xargs -I{} docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' {})
+                        echo "Red de compose: ${COMPOSE_NET}"
 
-                        echo "=== Smoke Test Frontend ==="
-                        READY=0
-                        for i in $(seq 1 10); do
-                            if curl -f -s http://localhost:3001/ > /dev/null 2>&1; then
-                                echo "Frontend is ready"
-                                READY=1
-                                break
-                            fi
-                            echo "Waiting for frontend... attempt $i/10"
-                            sleep 5
-                        done
-                        if [ "$READY" -ne 1 ]; then
-                            echo "❌ Frontend no respondió en 10 intentos"
-                            docker compose -f docker-compose.ci.yml logs front-react --tail 30
-                            exit 1
-                        fi
-                        curl -f http://localhost:3001/ && echo "Frontend OK"
+                        echo "=== Smoke Test Backend (curlimages/curl efímero) ==="
+                        docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://back-nest:3000/usuarios \
+                            || { docker compose -f docker-compose.ci.yml logs back-nest --tail 30; exit 1; }
+                        echo "✅ Backend OK"
+
+                        echo "=== Smoke Test Frontend (curlimages/curl efímero) ==="
+                        docker run --rm --network "$COMPOSE_NET" curlimages/curl:latest -fsS http://front-react:3001/ \
+                            || { docker compose -f docker-compose.ci.yml logs front-react --tail 30; exit 1; }
+                        echo "✅ Frontend OK"
 
                         echo "=== Smoke Test Backend (npm) ==="
                         docker exec notipoli-back-ci npm run test:smoke
@@ -312,7 +276,6 @@ pipeline {
                 always {
                     sh 'docker compose -f docker-compose.ci.yml down -v || true'
                 }
-                // ← CAMBIO 6: logs en fallo
                 failure {
                     sh 'docker compose -f docker-compose.ci.yml logs --tail 50 || true'
                 }
@@ -323,7 +286,6 @@ pipeline {
         // STAGE: docker-build  (producción)
         // =====================================================================
         stage('docker-build') {
-            // ← CAMBIO 3: timeout
             options { timeout(time: 30, unit: 'MINUTES') }
 
             steps {
