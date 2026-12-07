@@ -68,16 +68,24 @@ pipeline {
         stage('integration-tests') {
             steps {
                 echo '=== Job: integration-tests (Docker Compose) ==='
-                sh '''
-                    docker compose -f docker-compose.ci.yml build
-                    docker compose -f docker-compose.ci.yml up -d
+                // Inyectamos los secretos desde el gestor de credenciales de Jenkins
+                withCredentials([
+                    string(credentialsId: 'db-user', variable: 'DB_USER'),
+                    string(credentialsId: 'db-pass', variable: 'DB_PASS'),
+                    string(credentialsId: 'db-name', variable: 'DB_NAME')
+                ]) {
+                    sh '''
+                        echo "Usando credenciales seguras para la Base de Datos..."
+                        docker compose -f docker-compose.ci.yml build
+                        docker compose -f docker-compose.ci.yml up -d
 
-                    echo "Esperando a que los servicios estén healthy..."
-                    sleep 30
-                    docker compose -f docker-compose.ci.yml ps
+                        echo "Esperando a que los servicios estén healthy..."
+                        sleep 30
+                        docker compose -f docker-compose.ci.yml ps
 
-                    docker exec notipoli-back-ci npm run test:integration
-                '''
+                        docker exec notipoli-back-ci npm run test:integration
+                    '''
+                }
             }
             post {
                 always {
@@ -97,7 +105,18 @@ pipeline {
                     echo "=== Smoke Test Backend ==="
                     docker exec notipoli-back-ci npm run test:smoke
                     echo "=== Smoke Test Frontend ==="
-                    docker exec notipoli-front-ci npm run test:smoke
+                    # Use test:smoke:jenkins script from front-react (uses host.docker.internal)
+                    cd front-react
+                    # Wait for frontend to be healthy with retries
+                    for i in 1 2 3 4 5 6 7 8 9 10; do
+                        if curl -f -s http://host.docker.internal:3001/ > /dev/null 2>&1; then
+                            echo "Frontend is ready at host.docker.internal:3001"
+                            break
+                        fi
+                        echo "Waiting for frontend... attempt $i/10"
+                        sleep 5
+                    done
+                    npm run test:smoke:jenkins
                 '''
             }
             post {
