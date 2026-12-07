@@ -105,7 +105,8 @@ pipeline {
                     echo "=== Smoke Test Backend ==="
                     docker exec notipoli-back-ci npm run test:smoke
                     echo "=== Smoke Test Frontend ==="
-                    docker exec notipoli-front-ci npm run test:smoke
+                    # Frontend runs nginx (no npm), so run smoke test from host on mapped port 3001
+                    curl -f http://localhost:3001/ && curl -f http://localhost:3001/noticias && curl -f http://localhost:3001/login && curl -f http://localhost:3001/contacto && curl -f http://localhost:3001/acerca-de && echo 'Frontend routes OK'
                 '''
             }
             post {
