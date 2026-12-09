@@ -15,7 +15,7 @@ Aplicación web tipo periódico digital desarrollada como proyecto del módulo *
 - ✍ Publicar sus propias noticias (Mini CRUD).
 - 🗑 Eliminar únicamente las noticias que ellos mismos han creado.
 - 👤 Registrarse, iniciar sesión y gestionar su cuenta.
-- 📬 Contactar al equipo mediante un formulario validado.
+- 📬 Contactar al equipo mediante un formulario validado
 
 ---
 
@@ -79,7 +79,7 @@ graph TD
 
 *Jenkins ejecuta lint y tests en paralelo
 
-### Configuración Compartida
+### Configuración Compartida:
 
 - **Docker Compose CI**: `docker-compose.ci.yml` (usado por los 3 CI)
 - **Variables**: `DB_USER`, `DB_PASS`, `DB_NAME`, `NODE_VERSION=24`
@@ -95,7 +95,7 @@ graph TD
 
 ---
 
-### Opción A: Con Docker Compose Unificado (Recomendado - 1 comando)
+### Opción A: Con Docker Compose Unificado (Recomendado - 1 comando):
 
 Desde la raíz del proyecto (donde está `docker-compose.yml` y `.env`):
 
