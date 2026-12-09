@@ -144,7 +144,7 @@ docker compose ps
 **Backend:**
 ```bash
 cd back-nest
-cp .env.example .env  # si existe, o crear .env con variables de BD
+cp .env.example .env
 npm install
 npm run start:dev     # http://localhost:3000
 ```
