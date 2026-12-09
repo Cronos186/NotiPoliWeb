@@ -8,7 +8,7 @@ Aplicación web tipo periódico digital desarrollada como proyecto del módulo *
 
 ## Descripción
 
-**NotiPoliWeb** es una plataforma colaborativa donde los usuarios pueden:
+**NotiPoliWeb** es una plataforma colaborativa donde los usuarios pueden
 
 - 📖 Explorar noticias clasificadas en cuatro categorías: **Educación, Tecnología, Turismo y Comercial**.
 - ♥ Guardar noticias en favoritos (persistencia por usuario).
