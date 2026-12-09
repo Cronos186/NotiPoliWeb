@@ -374,7 +374,7 @@ cd back-nest && npm run test -- --coverage
 
 ---
 
-## 📦 Build de producción
+## Build de producción
 
 ```bash
 # Frontend (genera dist/ para Nginx)
