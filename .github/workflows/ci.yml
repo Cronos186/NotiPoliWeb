@@ -2,7 +2,7 @@ name: CI Pipeline - NotiPoliWeb
 
 on:
   push:
-    branches: [ arquitectura-3-contenedores ]
+    branches: [ arquitectura-3-contenedores, master ]
   pull_request:
     branches: [ master ]
 
