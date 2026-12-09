@@ -2,7 +2,7 @@
 
 Aplicación web tipo periódico digital desarrollada como proyecto del módulo **Desarrollo de Front-end**. Permite a los usuarios explorar noticias, guardar favoritos, publicar sus propias experiencias y gestionar su cuenta.
 
-> **Arquitectura de 3 servicios Docker.**
+> **Arquitectura de 3 servicios Docker + 3 Servicios CI/CD (Jenkins, GitHub Actions, GitLab CI)**
 
 ---
 
@@ -40,6 +40,50 @@ La aplicación se ha separado en **3 servicios independientes** contenerizados c
 | **front-react** | React 19 + Vite + Nginx | 3001 | Frontend SPA servido por Nginx |
 | **back-nest** | NestJS + TypeORM | 3000 | API REST con validación y CORS |
 | **bd-postgres** | PostgreSQL 15 | 5432 | Base de datos relacional |
+
+---
+
+## 🔄 Integración Continua (3 Servicios CI/CD)
+
+### Servicios CI Activos
+
+| Servicio | Tipo | URL | Estado |
+|----------|------|-----|--------|
+| **GitHub Actions** | Nube | https://github.com/Cronos186/NotiPoliWeb/actions | ✅ Activo |
+| **GitLab CI** | Nube | https://gitlab.com/Cronos186/NotiPoliWeb/pipelines | ✅ Activo |
+| **Jenkins** | Local | http://localhost:8080 | ✅ Activo |
+
+### Pipeline Unificado (6 Etapas)
+
+Todos los 3 CI ejecutan el mismo flujo de 6 etapas:
+
+```mermaid
+graph TD
+    A[Push/PR] --> B[lint-and-typecheck]
+    B --> C[unit-tests + coverage]
+    C --> D[coverage-check ≥80%]
+    D --> E[integration-tests]
+    E --> F[smoke-tests]
+    F --> G[docker-build]
+```
+
+| Etapa | GitHub Actions | Jenkins | GitLab CI |
+|-------|----------------|---------|-----------|
+| lint-and-typecheck | 29s | 2m 4s* | 1m 15s |
+| unit-tests | 1m 33s | 2m 4s* | 2m 24s |
+| coverage-check | 7s | 0.47s | 42s |
+| integration-tests | 1m 9s | 52s | 1m 40s |
+| smoke-tests | 1m 21s | 33s | 1m 47s |
+| docker-build | 1m 7s | 1s | 1m 21s |
+| **TOTAL** | **5m 46s** | **3m 14s** | **7m 19s** |
+
+*Jenkins ejecuta lint y tests en paralelo
+
+### Configuración Compartida
+
+- **Docker Compose CI**: `docker-compose.ci.yml` (usado por los 3 CI)
+- **Variables**: `DB_USER`, `DB_PASS`, `DB_NAME`, `NODE_VERSION=24`
+- **Healthchecks**: PostgreSQL (pg_isready), Backend (curl /usuarios), Frontend (curl /)
 
 ---
 
@@ -198,45 +242,62 @@ Los datos semilla se cargan automáticamente la primera vez que el backend inici
 | **Infra** | Docker + Docker Compose | Contenerización y orquestación |
 |  | Nginx (Alpine) | Servidor estático producción |
 |  | PostgreSQL 15 | Base de datos relacional |
+| **CI/CD** | GitHub Actions | CI en la nube (5m 46s) |
+|  | GitLab CI | CI en la nube + Docker Hub (7m 19s) |
+|  | Jenkins | CI local (3m 14s) |
 
 ---
 
-## 📁 Estructura del proyecto (3 servicios)
+## 📁 Estructura del proyecto (3 servicios + CI/CD)
 
 ```
 notipoli-web/
-├── bd-postgres/                    # Servicio: Base de datos
-│   ├── docker-compose.yml          # Orquestación PostgreSQL
-│   └── data/                       # Volumen persistente (gitignored)
-│
-├── back-nest/                      # Servicio: Backend API
+├── .github/
+│   └── workflows/
+│       └── ci.yml                 # GitHub Actions Workflow
+├── .gitlab-ci.yml                 # GitLab CI Pipeline
+├── Jenkinsfile                    # Jenkins Pipeline
+├── docker-compose.yml             # Desarrollo local (3 servicios)
+├── docker-compose.ci.yml          # CI/CD (3 contenedores + healthchecks)
+├── FLUJO_COMPLETO_CI.md           # Documento flujo CI/CD + diagramas Mermaid
+├── main_entrega3_final.tex        # Documento final consolidado (LaTeX)
+├── main_entrega3_final.pdf        # PDF generado (39 páginas)
+├── capturas_ci/                   # Evidencias visuales CI/CD
+├── CHANGELOG.md                   # Historial de cambios (Keep a Changelog)
+├── comparacion-herramientas.md    # Comparación Jenkins vs GH Actions vs GitLab CI
+├── problemas-solucionados.md      # 5 problemas técnicos resueltos
+├── responsabilidades-opiniones.md # Responsabilidades y opiniones
+├── bd-postgres/                   # Servicio: Base de datos
+│   ├── docker-compose.yml
+│   └── data/
+├── back-nest/                     # Servicio: Backend API
 │   ├── src/
-│   │   ├── main.ts                 # Bootstrap + CORS config
-│   │   ├── app.module.ts           # Módulo raíz + TypeORM
-│   │   ├── seed.ts                 # Seed automático al iniciar
-│   │   ├── noticias/               # Módulo noticias (CRUD)
-│   │   └── usuarios/               # Módulo usuarios (auth, favoritos)
-│   ├── docker-compose.yml          # Orquestación backend
-│   ├── Dockerfile                  # Build multi-stage
-│   ├── .env                        # Variables de entorno
+│   │   ├── main.ts                # Bootstrap + CORS config
+│   │   ├── app.module.ts          # Módulo raíz + TypeORM
+│   │   ├── seed.ts                # Seed automático al iniciar
+│   │   ├── noticias/              # Módulo noticias (CRUD)
+│   │   └── usuarios/              # Módulo usuarios (auth, favoritos)
+│   ├── docker-compose.yml
+│   ├── Dockerfile                 # Build multi-stage
+│   ├── .env
 │   └── package.json
-│
-├── front-react/                    # Servicio: Frontend SPA
+├── front-react/                   # Servicio: Frontend SPA
 │   ├── src/
-│   │   ├── components/             # UI reutilizable
-│   │   ├── context/                # Estado global (Auth, Noticias, Notif)
-│   │   ├── hooks/                  # Custom hooks
-│   │   ├── pages/                  # Vistas por ruta
-│   │   ├── services/               # Llamadas API (authService, etc.)
-│   │   ├── utils/                  # Validaciones, fechas
-│   │   └── main.tsx                # Entry point
-│   ├── docker-compose.yml          # Orquestación frontend
-│   ├── Dockerfile                  # Build multi-stage (Node → Nginx)
-│   ├── nginx.conf                  # Config SPA routing
+│   │   ├── components/            # UI reutilizable
+│   │   ├── context/               # Estado global (Auth, Noticias, Notif)
+│   │   ├── hooks/                 # Custom hooks
+│   │   ├── pages/                 # Vistas por ruta
+│   │   ├── services/              # Llamadas API (authService, etc.)
+│   │   ├── utils/                 # Validaciones, fechas
+│   │   └── main.tsx               # Entry point
+│   ├── docker-compose.yml
+│   ├── Dockerfile                 # Build multi-stage (Node → Nginx)
+│   ├── nginx.conf                 # Config SPA routing
 │   └── package.json
-│
-├── start-notipoli.ps1              # Script PowerShell: subir todo
-├── stop-notipoli.ps1               # Script PowerShell: bajar todo
+├── start-notipoli.ps1             # Script PowerShell: subir todo
+├── stop-notipoli.ps1              # Script PowerShell: bajar todo
+├── .env.example                   # Plantilla variables entorno
+├── .gitignore
 └── README.md
 ```
 
@@ -283,14 +344,32 @@ flowchart LR
 
 ---
 
+## 📚 Documentación del Proyecto
+
+| Documento | Descripción |
+|-----------|-------------|
+| **main_entrega3_final.pdf** | Documento final consolidado (39 págs, LaTeX + APA) |
+| **main_entrega3_final.tex** | Código fuente LaTeX del documento final |
+| **FLUJO_COMPLETO_CI.md** | Flujo CI/CD completo + diagramas Mermaid |
+| **CHANGELOG.md** | Historial de cambios (v1.0.0, v2.0.0, v3.0.0) |
+| **comparacion-herramientas.md** | Comparación detallada 3 herramientas CI |
+| **problemas-solucionados.md** | 5 problemas técnicos con causa/solución/evidencia |
+| **responsabilidades-opiniones.md** | Rol único + opiniones (Jenkins 8.5, GH Actions 7, GitLab 6) |
+
+---
+
 ## ✅ Pruebas
 
 ```bash
 # Frontend
 cd front-react && npm test
 
-# Backend (si tiene tests)
+# Backend
 cd back-nest && npm test
+
+# Cobertura (requiere ≥ 80% global ponderada)
+cd front-react && npm run test -- --coverage
+cd back-nest && npm run test -- --coverage
 ```
 
 ---
@@ -303,11 +382,32 @@ cd front-react && npm run build
 
 # Backend (compila TypeScript)
 cd back-nest && npm run build
+
+# Imágenes Docker (producción)
+docker compose build
 ```
+
+---
+
+## 🔗 Enlaces Importantes
+
+- **Repositorio GitHub:** https://github.com/Cronos186/NotiPoliWeb
+- **GitHub Actions:** https://github.com/Cronos186/NotiPoliWeb/actions
+- **GitLab CI:** https://gitlab.com/Cronos186/NotiPoliWeb/pipelines
+- **Jenkins (Local):** http://localhost:8080
 
 ---
 
 ## 👥 Autoría
 
-Proyecto académico del módulo **Desarrollo de Front-end**.
+Proyecto académico del módulo **Desarrollo de Front-end** + **Integración Continua**.
 Repositorio: https://github.com/Cronos186/NotiPoliWeb
+
+**Entregas:**
+- **Entrega 1** (Nov 2026): Arquitectura Docker 3 contenedores
+- **Entrega 2** (Nov 2026): Jenkins CI/CD Pipeline
+- **Entrega 3** (Dic 2026): Plataforma integrada 3 CI/CD + Documento final
+
+---
+
+*Última actualización: 8 de Diciembre de 2026*
