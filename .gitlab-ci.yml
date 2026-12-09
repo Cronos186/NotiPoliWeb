@@ -19,6 +19,15 @@ variables:
   DOCKER_DRIVER: overlay2
 
 # ---------------------------------------------------------------------------
+# Control global: solo push a master y MRs hacia master
+# ---------------------------------------------------------------------------
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "master"'
+    - when: never
+
+# ---------------------------------------------------------------------------
 # Cache reutilizable para node_modules (front y back por separado)
 # ---------------------------------------------------------------------------
 .node_cache_template: &node_cache
@@ -66,12 +75,6 @@ unit-tests:
     paths:
       - front-react/coverage/
       - back-nest/coverage/
-    reports:
-      # GitLab puede mostrar la cobertura en MR si tienes Cobertura/JSON reporters
-      # Descomenta si tus tests generan este formato:
-      # coverage_report:
-      #   coverage_format: cobertura
-      #   path: back-nest/coverage/cobertura-coverage.xml
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "arquitectura-3-contenedores")'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
