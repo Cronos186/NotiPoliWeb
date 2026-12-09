@@ -87,7 +87,7 @@ graph TD
 
 ---
 
-## 🚀 Puesta en marcha
+## Puesta en marcha
 
 ### Requisitos
 - **Docker** y **Docker Compose** instalados
